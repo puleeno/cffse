@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>cffse – Cloudflare Full Site Editing (D1, KV, Workers, R2)</title>
+    <meta
+      name="description"
+      content="Open-source visual full site editing studio built around Cloudflare D1, KV, Workers, Pages, R2, and CDN. Edit blocks, compile HTML, and roll back snapshots."
+    />
+    <meta
+      name="keywords"
+      content="cffse, Cloudflare full site editing, Cloudflare D1 CMS, Cloudflare KV cache, Cloudflare R2 media, Cloudflare Pages builder, visual block editor, puleeno"
+    />
+    <meta name="author" content="puleeno" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#c2410c" />
+    <link rel="canonical" href="https://puleeno.github.io/cffse/" />
+
+    <!-- OpenGraph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="cffse" />
+    <meta property="og:url" content="https://puleeno.github.io/cffse/" />
+    <meta property="og:title" content="cffse – Cloudflare Full Site Editing (D1, KV, Workers, R2)" />
+    <meta
+      property="og:description"
+      content="Visual block-based site authoring, global template parts, and deterministic edge publishing mapped directly to Cloudflare D1, KV, Workers, Pages, R2, and CDN."
+    />
+    <meta property="og:image" content="https://puleeno.github.io/cffse/og-cover.jpg" />
+    <meta property="og:image:alt" content="cffse modular stone and aluminum architectural cover" />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="cffse – Cloudflare Full Site Editing (D1, KV, Workers, R2)" />
+    <meta
+      name="twitter:description"
+      content="Visual block-based site authoring, global template parts, and deterministic edge publishing mapped directly to Cloudflare D1, KV, Workers, Pages, R2, and CDN."
+    />
+    <meta name="twitter:image" content="https://puleeno.github.io/cffse/og-cover.jpg" />
+
+    <!-- Structured Data: SoftwareApplication + FAQPage -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "cffse",
+            "alternateName": "Cloudflare Full Site Editing",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "All",
+            "url": "https://puleeno.github.io/cffse/",
+            "codeRepository": "https://github.com/puleeno/cffse",
+            "author": {
+              "@type": "Person",
+              "name": "puleeno",
+              "url": "https://github.com/puleeno"
+            },
+            "description": "Visual full site editing studio powered by Cloudflare D1, KV, Workers, Pages, R2, and CDN.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is cffse?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "cffse (Cloudflare Full Site Editing) is a visual block-based website editor designed around Cloudflare D1, KV, Workers, Pages, R2, and CDN."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need a Cloudflare account to run cffse locally?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Local development uses in-memory Express stubs for D1, KV, and R2 mirrored to localStorage so you can author pages, test publishing, and export HTML immediately."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How are published pages cached and served?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Publishing compiles every page into standalone semantic HTML5 and writes deterministic KV keys (page:html:<slug> and page:json:<slug>) alongside an immutable deployment snapshot."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Public+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="./" class="brand">cffse</a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#stack">Stack</a>
+          <a href="architecture.html">Architecture</a>
+          <a href="getting-started.html">Getting Started</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <a href="https://github.com/puleeno/cffse" class="btn btn-primary" rel="noopener">
+          View on GitHub
+        </a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container">
+          <div class="lang-toggle" role="group" aria-label="Language">
+            <button type="button" id="btn-en" class="active" onclick="setLang('en')">English</button>
+            <button type="button" id="btn-vi" onclick="setLang('vi')">Tiếng Việt</button>
+          </div>
+
+          <p class="hero-kicker" data-i18n="kicker">Open-source publishing studio · Cloudflare native</p>
+          <h1 class="hero-title" data-i18n="heroTitle">
+            Full site editing built for Cloudflare D1, KV, Workers, Pages, and R2
+          </h1>
+          <p class="hero-lead" data-i18n="heroLead">
+            Author pages visually with typed JSON blocks, edit global header, footer, and theme tokens once, and compile clean semantic HTML snapshots ready for edge caching and instant rollback.
+          </p>
+
+          <div class="hero-actions">
+            <a href="getting-started.html" class="btn btn-primary" data-i18n="ctaStart">Read quick start guide</a>
+            <a href="architecture.html" class="btn btn-secondary" data-i18n="ctaArch">Explore architecture</a>
+          </div>
+
+          <div class="hero-media">
+            <img
+              src="og-cover.jpg"
+              alt="Modular off-white stone and brushed aluminum layers with a burnt-orange accent edge"
+              width="1280"
+              height="720"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section id="stack" class="section section-subtle">
+        <div class="container">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="stackTitle">Six Cloudflare services, one publishing loop</h2>
+            <p class="section-sub" data-i18n="stackSub">
+              Each responsibility stays cleanly isolated so editing never slows down delivery and deployments remain deterministic.
+            </p>
+          </div>
+
+          <div class="bento-grid">
+            <article class="bento-card span-7">
+              <span class="bento-index">01. Cloudflare D1</span>
+              <h3 data-i18n="d1Title">Structured SQL storage for pages and snapshots</h3>
+              <p data-i18n="d1Desc">
+                Stores site metadata, route slugs, typed block trees, media object indexes, and immutable version snapshots so every publish can be audited or rolled back.
+              </p>
+            </article>
+
+            <article class="bento-card span-5">
+              <span class="bento-index">02. Cloudflare KV</span>
+              <h3 data-i18n="kvTitle">Deterministic edge HTML cache</h3>
+              <p data-i18n="kvDesc">
+                Writes compiled documents to page:html:&lt;slug&gt; and structured payloads to page:json:&lt;slug&gt; with targeted purge and rebuild controls.
+              </p>
+            </article>
+
+            <article class="bento-card span-4">
+              <span class="bento-index">03. Cloudflare Worker</span>
+              <h3 data-i18n="workerTitle">Lightweight API and edge compute</h3>
+              <p data-i18n="workerDesc">
+                Handles draft saves, cache invalidation, and HTML compilation routes without dragging a heavy origin server along.
+              </p>
+            </article>
+
+            <article class="bento-card span-4">
+              <span class="bento-index">04. Cloudflare Pages</span>
+              <h3 data-i18n="pagesTitle">Authoring studio &amp; static output</h3>
+              <p data-i18n="pagesDesc">
+                Ships the React visual editor and serves clean, standalone HTML5 exports ready for custom domains.
+              </p>
+            </article>
+
+            <article class="bento-card span-4">
+              <span class="bento-index">05. Cloudflare R2</span>
+              <h3 data-i18n="r2Title">Object storage for editorial media</h3>
+              <p data-i18n="r2Desc">
+                Indexes uploaded photography with byte sizes, dimensions, alt text, and reusable R2 keys wired straight into image blocks.
+              </p>
+            </article>
+
+            <article class="bento-card span-12">
+              <span class="bento-index">06. Cloudflare CDN</span>
+              <h3 data-i18n="cdnTitle">Zero-bloat HTML distribution worldwide</h3>
+              <p data-i18n="cdnDesc">
+                Published routes emit pure semantic HTML and minimal inline CSS—no client-side page-builder runtime required for visitors.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="flowTitle">Author once. Compile cleanly. Roll back anytime.</h2>
+            <p class="section-sub" data-i18n="flowSub">
+              A predictable publishing workflow from local editing to production deployment.
+            </p>
+          </div>
+
+          <div class="diagram-frame" aria-label="cffse architecture flow diagram">
+            <svg viewBox="0 0 920 180" width="100%" height="180" role="img" aria-label="Flow from Visual Editor to Worker API, D1, R2, KV, and CDN">
+              <rect x="12" y="48" width="170" height="84" rx="8" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.5" />
+              <text x="97" y="84" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="14" font-weight="600" fill="#18181b">Visual Editor</text>
+              <text x="97" y="106" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#52525b">Blocks · Theme · Parts</text>
+
+              <line x1="182" y1="90" x2="232" y2="90" stroke="#c2410c" stroke-width="1.5" />
+              <polygon points="232,85 242,90 232,95" fill="#c2410c" />
+
+              <rect x="242" y="48" width="160" height="84" rx="8" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.5" />
+              <text x="322" y="84" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="14" font-weight="600" fill="#18181b">Worker API</text>
+              <text x="322" y="106" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#52525b">/api/d1 · /api/kv</text>
+
+              <line x1="402" y1="70" x2="458" y2="42" stroke="#52525b" stroke-width="1.25" />
+              <line x1="402" y1="90" x2="458" y2="90" stroke="#52525b" stroke-width="1.25" />
+              <line x1="402" y1="110" x2="458" y2="138" stroke="#52525b" stroke-width="1.25" />
+
+              <rect x="458" y="14" width="180" height="44" rx="6" fill="#f7f7f8" stroke="#e4e4e7" stroke-width="1.5" />
+              <text x="548" y="41" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12" fill="#18181b">D1 · pages &amp; snapshots</text>
+
+              <rect x="458" y="68" width="180" height="44" rx="6" fill="#f7f7f8" stroke="#e4e4e7" stroke-width="1.5" />
+              <text x="548" y="95" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12" fill="#18181b">KV · HTML &amp; JSON cache</text>
+
+              <rect x="458" y="122" width="180" height="44" rx="6" fill="#f7f7f8" stroke="#e4e4e7" stroke-width="1.5" />
+              <text x="548" y="149" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12" fill="#18181b">R2 · uploaded media</text>
+
+              <line x1="638" y1="90" x2="698" y2="90" stroke="#c2410c" stroke-width="1.5" />
+              <polygon points="698,85 708,90 698,95" fill="#c2410c" />
+
+              <rect x="708" y="48" width="200" height="84" rx="8" fill="#18181b" />
+              <text x="808" y="84" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="14" font-weight="600" fill="#ffffff">Pages &amp; Edge CDN</text>
+              <text x="808" y="106" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#a1a1aa">Semantic HTML output</text>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-subtle">
+        <div class="container">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="compareTitle">How cffse compares to a traditional origin CMS</h2>
+            <p class="section-sub" data-i18n="compareSub">
+              Built for teams that want visual full-site editing without maintaining PHP servers, database plugins, or fragile theme overrides.
+            </p>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th>cffse (Cloudflare stack)</th>
+                  <th>Traditional origin CMS</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Content format</td>
+                  <td>Typed JSON block trees in D1 SQL</td>
+                  <td>Mixed HTML blobs and shortcodes</td>
+                </tr>
+                <tr>
+                  <td>Published page output</td>
+                  <td>Standalone semantic HTML5 cached in KV</td>
+                  <td>Dynamic runtime rendering per request</td>
+                </tr>
+                <tr>
+                  <td>Rollback model</td>
+                  <td>Immutable version snapshots in D1</td>
+                  <td>Manual database dumps or plugin backups</td>
+                </tr>
+                <tr>
+                  <td>Media handling</td>
+                  <td>R2 object storage with alt text and key index</td>
+                  <td>Local disk uploads tied to one server</td>
+                </tr>
+                <tr>
+                  <td>Configuration export</td>
+                  <td>Auto-generated <code>wrangler.toml</code> &amp; <code>schema.sql</code></td>
+                  <td>Server-specific config and environment drift</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="quickTitle">Run the studio locally in under a minute</h2>
+            <p class="section-sub" data-i18n="quickSub">
+              In-memory stubs for D1, KV, and R2 let you explore every view immediately—no API keys needed.
+            </p>
+          </div>
+
+          <div class="code-panel">
+            <div class="code-head">
+              <span>terminal</span>
+              <button type="button" class="copy-btn" onclick="copyCode('quickstart-cmd', this)">Copy</button>
+            </div>
+            <pre id="quickstart-cmd">git clone https://github.com/puleeno/cffse.git
+cd cffse
+npm install
+npm run dev</pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="section section-subtle">
+        <div class="container">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="faqTitle">Frequently asked questions</h2>
+          </div>
+
+          <div class="faq-list">
+            <details open>
+              <summary>What is cffse?</summary>
+              <p>
+                cffse (Cloudflare Full Site Editing) is a visual block-based website editor designed around Cloudflare D1, KV, Workers, Pages, R2, and CDN. It lets you compose pages, edit global header/footer template parts, inspect data tables, and export clean HTML snapshots.
+              </p>
+            </details>
+            <details>
+              <summary>Do I need a live Cloudflare account to try it?</summary>
+              <p>
+                No. Running <code>npm run dev</code> starts an Express server with in-memory D1, KV, and R2 stubs mirrored to browser <code>localStorage</code>. You can edit blocks, upload images, rebuild or purge KV cache, and download compiled HTML files without credentials.
+              </p>
+            </details>
+            <details>
+              <summary>How does publishing and caching work?</summary>
+              <p>
+                Clicking Publish freezes a full snapshot of your theme tokens, header, footer, and pages, increments the active version, compiles semantic HTML5 for every route, and populates deterministic KV keys (<code>page:html:&lt;slug&gt;</code> and <code>page:json:&lt;slug&gt;</code>).
+              </p>
+            </details>
+            <details>
+              <summary>Can I host these docs on GitHub Pages for free?</summary>
+              <p>
+                Yes. Enable GitHub Pages from Settings → Pages using the included <code>.github/workflows/pages.yml</code> workflow or directly from the <code>/docs</code> folder on <code>main</code>.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-band">
+        <div class="container">
+          <h2 data-i18n="ctaBandTitle">Start building with cffse</h2>
+          <p data-i18n="ctaBandDesc">
+            Explore the repository, read the architecture reference, or publish your own copy to GitHub Pages and Cloudflare Pages.
+          </p>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <a href="https://github.com/puleeno/cffse" class="btn btn-primary" rel="noopener">Open repository</a>
+            <a href="getting-started.html" class="btn btn-secondary" style="background:transparent;color:#fff;border-color:#3f3f46;">Read setup docs</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong style="color:#18181b;">cffse</strong> · Cloudflare Full Site Editing by <a href="https://github.com/puleeno" rel="noopener">puleeno</a>
+        </div>
+        <div class="footer-links">
+          <a href="./">Overview</a>
+          <a href="architecture.html">Architecture</a>
+          <a href="getting-started.html">Getting Started</a>
+          <a href="sitemap.xml">Sitemap</a>
+          <a href="https://github.com/puleeno/cffse" rel="noopener">GitHub</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const copy = {
+        en: {
+          kicker: 'Open-source publishing studio · Cloudflare native',
+          heroTitle: 'Full site editing built for Cloudflare D1, KV, Workers, Pages, and R2',
+          heroLead: 'Author pages visually with typed JSON blocks, edit global header, footer, and theme tokens once, and compile clean semantic HTML snapshots ready for edge caching and instant rollback.',
+          ctaStart: 'Read quick start guide',
+          ctaArch: 'Explore architecture',
+          stackTitle: 'Six Cloudflare services, one publishing loop',
+          stackSub: 'Each responsibility stays cleanly isolated so editing never slows down delivery and deployments remain deterministic.',
+          flowTitle: 'Author once. Compile cleanly. Roll back anytime.',
+          flowSub: 'A predictable publishing workflow from local editing to production deployment.',
+          compareTitle: 'How cffse compares to a traditional origin CMS',
+          compareSub: 'Built for teams that want visual full-site editing without maintaining PHP servers, database plugins, or fragile theme overrides.',
+          quickTitle: 'Run the studio locally in under a minute',
+          quickSub: 'In-memory stubs for D1, KV, and R2 let you explore every view immediately—no API keys needed.',
+          faqTitle: 'Frequently asked questions',
+          ctaBandTitle: 'Start building with cffse',
+          ctaBandDesc: 'Explore the repository, read the architecture reference, or publish your own copy to GitHub Pages and Cloudflare Pages.',
+        },
+        vi: {
+          kicker: 'Studio xuất bản mã nguồn mở · Kiến trúc Cloudflare',
+          heroTitle: 'Full site editing xây dựng cho Cloudflare D1, KV, Workers, Pages và R2',
+          heroLead: 'Thiết kế trang trực quan bằng block JSON có kiểu dữ liệu, quản lý header/footer và design token tập trung, biên dịch HTML ngữ nghĩa sạch sẵn sàng cache trên edge và rollback tức thì.',
+          ctaStart: 'Hướng dẫn bắt đầu nhanh',
+          ctaArch: 'Xem kiến trúc chi tiết',
+          stackTitle: 'Sáu dịch vụ Cloudflare, một vòng lặp xuất bản duy nhất',
+          stackSub: 'Mỗi tầng đảm nhiệm đúng một vai trò để quá trình chỉnh sửa không bao giờ làm chậm tốc độ phân phối.',
+          flowTitle: 'Biên tập một lần. Biên dịch sạch. Rollback mọi lúc.',
+          flowSub: 'Quy trình xuất bản nhất quán từ môi trường local tới hệ thống edge.',
+          compareTitle: 'So sánh cffse với CMS truyền thống',
+          compareSub: 'Dành cho đội ngũ muốn chỉnh sửa toàn trang trực quan mà không phải bảo trì server PHP hay plugin nặng nề.',
+          quickTitle: 'Chạy thử studio cục bộ trong chưa đầy một phút',
+          quickSub: 'Stub in-memory cho D1, KV và R2 giúp trải nghiệm đầy đủ tính năng ngay lập tức mà không cần API key.',
+          faqTitle: 'Câu hỏi thường gặp',
+          ctaBandTitle: 'Bắt đầu với cffse ngay hôm nay',
+          ctaBandDesc: 'Khám phá mã nguồn trên GitHub, đọc tài liệu kiến trúc hoặc triển khai GitHub Pages và Cloudflare Pages.',
+        },
+      };
+
+      function setLang(lang) {
+        document.documentElement.lang = lang;
+        document.getElementById('btn-en').classList.toggle('active', lang === 'en');
+        document.getElementById('btn-vi').classList.toggle('active', lang === 'vi');
+        const dict = copy[lang];
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.getAttribute('data-i18n');
+          if (dict[key]) el.textContent = dict[key];
+        });
+      }
+
+      function copyCode(id, btn) {
+        const text = document.getElementById(id).textContent;
+        navigator.clipboard.writeText(text).then(() => {
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => (btn.textContent = prev), 1500);
+        });
+      }
+    </script>
+  </body>
+</html>

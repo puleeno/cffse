@@ -1,4 +1,4 @@
-export type ViewMode = 'editor' | 'media' | 'data' | 'deploy';
+export type ViewMode = 'editor' | 'media' | 'data' | 'deploy' | 'seo';
 export type ViewportSize = 'desktop' | 'tablet' | 'mobile';
 export type BlockPadding = 'none' | 'sm' | 'md' | 'lg';
 export type BlockBackground = 'white' | 'subtle' | 'dark';

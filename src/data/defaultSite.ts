@@ -140,7 +140,7 @@ export function createDefaultSiteData(): SiteData {
 
   const snapshot: SiteSnapshot = {
     siteName: 'cffse',
-    domain: 'site.example.workers.dev',
+    domain: 'cffse.pages.dev',
     theme: {
       accentColor: '#c2410c',
       backgroundColor: '#ffffff',

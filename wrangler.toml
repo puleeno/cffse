@@ -1,0 +1,24 @@
+name = "cffse"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "./dist"
+
+[vars]
+SITE_DOMAIN = "cffse.pages.dev"
+
+# Replace database_id and id with the real IDs from:
+#   npx wrangler d1 create cffse-d1
+#   npx wrangler kv namespace create PAGE_CACHE
+#   npx wrangler r2 bucket create cffse-r2
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cffse-d1"
+database_id = "replace-with-d1-database-id"
+
+[[kv_namespaces]]
+binding = "PAGE_CACHE"
+id = "replace-with-kv-namespace-id"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "cffse-r2"

@@ -5,6 +5,7 @@ import { EditorView } from './components/EditorView';
 import type { SelectionTarget } from './components/InspectorPanel';
 import { MediaView } from './components/MediaView';
 import { PreviewModal } from './components/PreviewModal';
+import { SeoView } from './components/SeoView';
 import {
   createDefaultBlock,
   createDefaultSiteData,
@@ -452,6 +453,7 @@ export function App() {
     { id: 'media', label: 'Media' },
     { id: 'data', label: 'Data' },
     { id: 'deploy', label: 'Deploy' },
+    { id: 'seo', label: 'SEO' },
   ];
 
   return (
@@ -558,6 +560,8 @@ export function App() {
           onPublish={(note) => void handlePublish(note)}
         />
       )}
+
+      {view === 'seo' && <SeoView site={site} />}
 
       {previewOpen && (
         <PreviewModal

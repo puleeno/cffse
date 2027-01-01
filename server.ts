@@ -40,6 +40,7 @@ const r2Store = new Map<string, { key: string; name: string; mimeType: string; s
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '15mb' }));
+  app.use('/docs', express.static(path.resolve(__dirname, 'docs')));
 
   // Health / runtime binding summary
   app.get('/api/health', (_req, res) => {
@@ -73,7 +74,7 @@ async function startServer() {
     const now = new Date().toISOString();
     d1SiteState = {
       siteName: String(body.siteName || 'cffse'),
-      domain: String(body.domain || 'site.example.workers.dev'),
+      domain: String(body.domain || 'cffse.pages.dev'),
       activeVersion: Number(body.activeVersion) || 1,
       lastSavedAt: now,
       pageCount: body.pages.length,
@@ -154,10 +155,83 @@ async function startServer() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+      server: { middlewareMode: true, hmr: false, ws: false },
+      appType: 'custom',
+    });
+    // Serve a WebSocket-free /@vite/client module so CSS/HMR imports work without
+    // attempting a blocked HMR WebSocket connection in the preview environment.
+    app.get('/@vite/client', (_req, res) => {
+      res.type('application/javascript').send(`
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    style.remove();
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url, queryToInject) {
+  if (!url || (!url.startsWith('.') && !url.startsWith('/'))) return url;
+  const [pathname, hash] = url.split('#');
+  const [base, search] = pathname.split('?');
+  return base + '?' + queryToInject + (search ? '&' + search : '') + (hash ? '#' + hash : '');
+}
+export class ErrorOverlay {}
+`);
     });
     app.use(vite.middlewares);
+    app.use(async (req, res, next) => {
+      if (
+        req.method !== 'GET' ||
+        req.path.startsWith('/api/') ||
+        req.path.startsWith('/edge/') ||
+        req.path.startsWith('/docs') ||
+        req.path.includes('.')
+      ) {
+        next();
+        return;
+      }
+      try {
+        const templatePath = path.resolve(__dirname, 'index.html');
+        let html = fs.readFileSync(templatePath, 'utf-8');
+        html = await vite.transformIndexHtml(req.originalUrl, html);
+        // Remove Vite's HMR client loader since WebSocket HMR is disabled in this environment
+        html = html.replace(
+          /<script\s+type="module"\s+src="\/@vite\/client"><\/script>\s*/g,
+          '',
+        );
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));

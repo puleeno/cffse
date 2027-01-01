@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Getting Started – cffse Cloudflare Full Site Editing</title>
+    <meta
+      name="description"
+      content="Step-by-step guide to running cffse locally, configuring Cloudflare D1/KV/R2 bindings via wrangler.toml, and deploying GitHub Pages for free."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://puleeno.github.io/cffse/getting-started.html" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Getting Started – cffse Cloudflare Full Site Editing" />
+    <meta
+      property="og:description"
+      content="Step-by-step guide to running cffse locally, configuring Cloudflare D1/KV/R2 bindings via wrangler.toml, and deploying GitHub Pages for free."
+    />
+    <meta property="og:image" content="https://puleeno.github.io/cffse/og-cover.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "HowTo",
+        "name": "Run and Deploy cffse",
+        "step": [
+          { "@type": "HowToStep", "name": "Clone repository", "text": "Clone puleeno/cffse and install npm dependencies." },
+          { "@type": "HowToStep", "name": "Start local studio", "text": "Run npm run dev and open http://localhost:3000." },
+          { "@type": "HowToStep", "name": "Publish GitHub Pages", "text": "Enable GitHub Pages via GitHub Actions using .github/workflows/pages.yml." }
+        ]
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Public+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="./" class="brand">cffse</a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="./">Overview</a>
+          <a href="architecture.html">Architecture</a>
+          <a href="getting-started.html" aria-current="page">Getting Started</a>
+        </nav>
+        <a href="https://github.com/puleeno/cffse" class="btn btn-primary" rel="noopener">View on GitHub</a>
+      </div>
+    </header>
+
+    <main class="section" style="border-top:none;padding-top:56px;">
+      <div class="container prose">
+        <p style="font-size:13px;margin-bottom:10px;">Setup &amp; deployment</p>
+        <h1 style="font-size:clamp(2rem,3.6vw,2.9rem);margin-bottom:16px;">
+          Getting started with cffse
+        </h1>
+        <p style="font-size:18px;margin-bottom:36px;">
+          Run the visual editor locally in under a minute, configure Cloudflare bindings, and enable automated GitHub Pages SEO hosting.
+        </p>
+
+        <h2>1. Install and run locally</h2>
+        <p>Requires Node.js 22+ and npm.</p>
+        <div class="code-panel" style="margin:16px 0 28px;">
+          <div class="code-head"><span>terminal</span></div>
+          <pre>git clone https://github.com/puleeno/cffse.git
+cd cffse
+npm install
+npm run dev</pre>
+        </div>
+
+        <h2>2. Verify production build</h2>
+        <div class="code-panel" style="margin:16px 0 28px;">
+          <div class="code-head"><span>terminal</span></div>
+          <pre>npm run lint
+npm run build
+npm start</pre>
+        </div>
+
+        <h2>3. Provision Cloudflare D1, KV, and R2</h2>
+        <p>Create resources and initialize the SQL schema with Wrangler CLI:</p>
+        <div class="code-panel" style="margin:16px 0 28px;">
+          <div class="code-head"><span>terminal</span></div>
+          <pre>npx wrangler login
+npx wrangler d1 create cffse-d1
+npx wrangler kv namespace create PAGE_CACHE
+npx wrangler r2 bucket create cffse-r2
+npx wrangler d1 execute cffse-d1 --remote --file=schema.sql</pre>
+        </div>
+
+        <h2>4. Configure <code>wrangler.toml</code></h2>
+        <p>
+          Replace the placeholder IDs in the root <code>wrangler.toml</code> (or copy from the <strong>Deploy</strong> view in the studio):
+        </p>
+        <div class="code-panel" style="margin:16px 0 28px;">
+          <div class="code-head"><span>wrangler.toml</span></div>
+          <pre>name = "cffse"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "./dist"
+
+[vars]
+SITE_DOMAIN = "cffse.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cffse-d1"
+database_id = "replace-with-d1-database-id"
+
+[[kv_namespaces]]
+binding = "PAGE_CACHE"
+id = "replace-with-kv-namespace-id"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "cffse-r2"</pre>
+        </div>
+
+        <h2>5. Deploy to <code>cffse.pages.dev</code></h2>
+        <ol>
+          <li>Push to GitHub and connect the repo in <strong>Cloudflare Dashboard → Workers &amp; Pages → Pages</strong> with project name <code>cffse</code>, build command <code>npm run build</code>, and output directory <code>dist</code>.</li>
+          <li>Attach bindings in <strong>Settings → Bindings</strong>: <code>DB</code> (D1), <code>PAGE_CACHE</code> (KV), and <code>MEDIA_BUCKET</code> (R2), then retry deployment.</li>
+          <li>Or deploy directly from CLI: <code>npm run build &amp;&amp; npx wrangler pages deploy dist --project-name=cffse</code>.</li>
+          <li>Verify bindings at <code>https://cffse.pages.dev/api/health</code>, click <strong>Publish</strong> in the editor, and check cached output at <code>https://cffse.pages.dev/edge/index</code>.</li>
+        </ol>
+
+        <h2>6. Publish GitHub Pages &amp; submit sitemaps</h2>
+        <ol>
+          <li>Open <strong>Settings → Pages</strong> on GitHub and select <strong>GitHub Actions</strong> as the source.</li>
+          <li><code>.github/workflows/pages.yml</code> publishes everything inside <code>/docs</code> automatically.</li>
+          <li>Submit <code>https://cffse.pages.dev/sitemap.xml</code> and <code>https://puleeno.github.io/cffse/sitemap.xml</code> to Google Search Console and Bing Webmaster Tools.</li>
+        </ol>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div><strong style="color:#18181b;">cffse</strong> · Getting Started Guide</div>
+        <div class="footer-links">
+          <a href="./">Overview</a>
+          <a href="architecture.html">Architecture</a>
+          <a href="https://github.com/puleeno/cffse" rel="noopener">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
