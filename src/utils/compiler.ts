@@ -1,21 +1,30 @@
 import type {
+  BlockBackground,
+  BlockPadding,
+  BorderRadiusToken,
+  BoxShadowToken,
+  Breakpoint,
+  ContainerWidthToken,
+  CtaProps,
+  EditorialSplitProps,
+  FeatureGridProps,
+  FooterPart,
+  HeaderPart,
+  HeroProps,
+  ImageBannerProps,
+  KvEntry,
+  QuoteProps,
+  RichTextProps,
   SiteBlock,
   SiteData,
   SitePage,
   SiteSnapshot,
   SiteTheme,
-  HeaderPart,
-  FooterPart,
-  KvEntry,
-  HeroProps,
-  EditorialSplitProps,
-  FeatureGridProps,
-  RichTextProps,
-  ImageBannerProps,
-  QuoteProps,
-  CtaProps,
   SpacerProps,
+  TypographyStyle,
 } from '../types/site';
+import { resolveResponsive } from './responsive';
+import { renderContentHtml } from './richText';
 
 function escapeHtml(value: string): string {
   return value
@@ -41,7 +50,7 @@ function safeUrl(value: string): string {
   return '#';
 }
 
-function radiusValue(radius: SiteTheme['borderRadius']): string {
+function radiusValue(radius: BorderRadiusToken): string {
   switch (radius) {
     case 'none':
       return '0px';
@@ -54,7 +63,7 @@ function radiusValue(radius: SiteTheme['borderRadius']): string {
   }
 }
 
-function containerMaxWidth(width: SiteTheme['containerWidth']): string {
+function containerMaxWidth(width: ContainerWidthToken): string {
   switch (width) {
     case 'narrow':
       return '920px';
@@ -62,10 +71,54 @@ function containerMaxWidth(width: SiteTheme['containerWidth']): string {
       return '1120px';
     case 'wide':
       return '1280px';
+    case 'full':
+      return 'none';
   }
 }
 
-function paddingStyle(padding: SiteBlock['styles']['paddingY']): string {
+function shadowCss(shadow?: BoxShadowToken): string {
+  switch (shadow) {
+    case 'sm':
+      return '0 1px 3px rgba(0,0,0,0.08)';
+    case 'md':
+      return '0 8px 24px rgba(0,0,0,0.10)';
+    case 'lg':
+      return '0 18px 40px rgba(0,0,0,0.16)';
+    default:
+      return '';
+  }
+}
+
+function typographyCss(typo: TypographyStyle | undefined): string {
+  if (!typo) return '';
+  const parts: string[] = [];
+  if (typo.fontFamily && typo.fontFamily !== 'inherit') {
+    parts.push(`font-family:'${typo.fontFamily.replace(/'/g, '')}',sans-serif;`);
+  }
+  if (typo.fontSize > 0) parts.push(`font-size:${typo.fontSize}px;`);
+  if (typo.fontWeight) parts.push(`font-weight:${typo.fontWeight};`);
+  if (typo.lineHeight > 0) parts.push(`line-height:${typo.lineHeight};`);
+  if (typo.letterSpacing !== 0) parts.push(`letter-spacing:${typo.letterSpacing}px;`);
+  if (typo.textTransform && typo.textTransform !== 'none') {
+    parts.push(`text-transform:${typo.textTransform};`);
+  }
+  return parts.join('');
+}
+
+function safeCssUrl(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('data:image/')
+  ) {
+    return trimmed.replace(/["'()\\\r\n]/g, (ch) => encodeURIComponent(ch));
+  }
+  return '';
+}
+
+function paddingStyle(padding: BlockPadding): string {
   switch (padding) {
     case 'none':
       return '0px 0px';
@@ -78,27 +131,163 @@ function paddingStyle(padding: SiteBlock['styles']['paddingY']): string {
   }
 }
 
+function bgHex(bg: BlockBackground, theme: SiteTheme, customColor?: string): string {
+  if (bg === 'custom') return customColor || theme.backgroundColor;
+  return bg === 'dark' ? '#18181b' : bg === 'subtle' ? theme.surfaceColor : theme.backgroundColor;
+}
+
+function buildResponsiveCss(block: SiteBlock, theme: SiteTheme): string {
+  const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const bpRules: { bp: Breakpoint; media?: string }[] = [
+    { bp: 'mobile' },
+    { bp: 'tablet', media: '@media (min-width: 640px)' },
+    { bp: 'desktop', media: '@media (min-width: 1024px)' },
+    { bp: 'ultrawide', media: '@media (min-width: 1440px)' },
+  ];
+
+  const bgLayers: string[] = [];
+  if (block.styles.backgroundGradient?.enabled) {
+    const g = block.styles.backgroundGradient;
+    bgLayers.push(`linear-gradient(${g.angle}deg,${g.from},${g.to})`);
+  }
+  const safeBgImg = block.styles.backgroundImage ? safeCssUrl(block.styles.backgroundImage) : '';
+  if (safeBgImg) {
+    bgLayers.push(`url("${safeBgImg}")`);
+  }
+  const staticBgCss = bgLayers.length
+    ? `background-image:${bgLayers.join(',')};${
+        safeBgImg
+          ? `background-size:${block.styles.backgroundSize || 'cover'};background-position:${block.styles.backgroundPosition || 'center'};background-repeat:no-repeat;`
+          : ''
+      }`
+    : '';
+  const boxShadow = shadowCss(block.styles.boxShadow);
+
+  const chunks: string[] = [];
+  for (const { bp, media } of bpRules) {
+    const bg = resolveResponsive(block.styles.background, bp);
+    const padPreset = resolveResponsive(block.styles.paddingY, bp);
+    const customPad = block.styles.padding ? resolveResponsive(block.styles.padding, bp) : null;
+    const customMargin = block.styles.margin ? resolveResponsive(block.styles.margin, bp) : null;
+    const minHeight = resolveResponsive(block.styles.minHeight ?? 0, bp);
+    const verticalAlign = resolveResponsive(block.styles.verticalAlign ?? 'start', bp);
+    const border = block.styles.border ? resolveResponsive(block.styles.border, bp) : null;
+    const align = resolveResponsive(block.styles.align, bp);
+    const hidden = Boolean(block.styles.hideOn?.[bp]);
+    const fg = block.styles.textColor || (bg === 'dark' ? '#f4f4f5' : theme.textColor);
+    const headingFg = block.styles.headingColor || '';
+    const hasPad =
+      customPad && (customPad.top > 0 || customPad.right > 0 || customPad.bottom > 0 || customPad.left > 0);
+    const padCss = hasPad
+      ? `${customPad.top}px ${customPad.right}px ${customPad.bottom}px ${customPad.left}px`
+      : paddingStyle(padPreset);
+    const flexAlign =
+      verticalAlign === 'center' ? 'center' : verticalAlign === 'end' ? 'flex-end' : 'flex-start';
+
+    let propsCss = `position:relative;background-color:${bgHex(bg, theme, block.styles.backgroundColor)};${staticBgCss}color:${fg};padding:${padCss};text-align:${align};`;
+    if (hidden) {
+      propsCss += 'display:none;';
+    } else if (minHeight > 0) {
+      propsCss += `display:flex;flex-direction:column;justify-content:${flexAlign};min-height:${minHeight}px;`;
+    }
+    if (customMargin && (customMargin.top || customMargin.right || customMargin.bottom || customMargin.left)) {
+      propsCss += `margin:${customMargin.top}px ${customMargin.right}px ${customMargin.bottom}px ${customMargin.left}px;`;
+    }
+    if (border && border.style !== 'none') {
+      propsCss += `border:${border.width}px ${border.style} ${border.color};${border.radius > 0 ? `border-radius:${border.radius}px;` : ''}`;
+    }
+    if (boxShadow) {
+      propsCss += `box-shadow:${boxShadow};`;
+    }
+    if (block.styles.opacity !== undefined && block.styles.opacity < 1) {
+      propsCss += `opacity:${block.styles.opacity};`;
+    }
+    if (block.styles.zIndex !== undefined) {
+      propsCss += `z-index:${block.styles.zIndex};`;
+    }
+    if (block.styles.overflow === 'hidden') {
+      propsCss += 'overflow:hidden;';
+    }
+
+    let inner = `.blk-${safeId}{${propsCss}}`;
+    if (block.type === 'spacer') {
+      const p = block.props as SpacerProps;
+      const h = Math.max(8, Math.min(240, resolveResponsive(p.height, bp)));
+      inner = `.blk-${safeId}{position:relative;background-color:${bgHex(bg, theme, block.styles.backgroundColor)};${staticBgCss}height:${h}px;${boxShadow ? `box-shadow:${boxShadow};` : ''}${hidden ? 'display:none;' : ''}}`;
+    } else {
+      const headingTypo = block.styles.headingTypography
+        ? resolveResponsive(block.styles.headingTypography, bp)
+        : undefined;
+      const bodyTypo = block.styles.bodyTypography
+        ? resolveResponsive(block.styles.bodyTypography, bp)
+        : undefined;
+      const hCss = `${headingFg ? `color:${headingFg};` : ''}${typographyCss(headingTypo)}`;
+      const bCss = typographyCss(bodyTypo);
+      if (hCss) {
+        inner += `.blk-${safeId} .cf-heading{${hCss}}`;
+      }
+      if (bCss) {
+        inner += `.blk-${safeId} .cf-body{${bCss}}`;
+      }
+      const maxW = containerMaxWidth(resolveResponsive(block.styles.contentWidth ?? theme.containerWidth, bp));
+      inner += `.blk-${safeId} .cf-inner{max-width:${maxW};}`;
+    }
+
+    if (block.type === 'feature_grid') {
+      const p = block.props as FeatureGridProps;
+      const cols = resolveResponsive(p.columns, bp);
+      inner += `.blk-${safeId} .cf-grid{grid-template-columns:repeat(${cols},minmax(0,1fr));}`;
+    }
+
+    chunks.push(media ? `${media}{${inner}}` : inner);
+  }
+
+  if (block.styles.customCss?.trim()) {
+    chunks.push(`.blk-${safeId}{${block.styles.customCss.trim()}}`);
+  }
+  return chunks.join('');
+}
+
+function alignMarginCss(align: 'left' | 'center' | 'right'): string {
+  if (align === 'center') return 'margin-left:auto;margin-right:auto;';
+  if (align === 'right') return 'margin-left:auto;margin-right:0;';
+  return '';
+}
+
 function renderBlockHtml(block: SiteBlock, theme: SiteTheme): string {
-  const bg =
-    block.styles.background === 'dark'
-      ? '#18181b'
-      : block.styles.background === 'subtle'
-        ? theme.surfaceColor
-        : theme.backgroundColor;
-  const fg = block.styles.background === 'dark' ? '#f4f4f5' : theme.textColor;
-  const muted = block.styles.background === 'dark' ? '#a1a1aa' : theme.mutedColor;
-  const align = block.styles.align;
-  const pad = paddingStyle(block.styles.paddingY);
-  const rad = radiusValue(theme.borderRadius);
-  const maxW = containerMaxWidth(theme.containerWidth);
+  const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const bgDesktop = resolveResponsive(block.styles.background, 'desktop');
+  const alignDesktop = resolveResponsive(block.styles.align, 'desktop');
+  const rad = radiusValue(resolveResponsive(theme.borderRadius, 'desktop'));
+  const maxW = containerMaxWidth(resolveResponsive(block.styles.contentWidth ?? theme.containerWidth, 'desktop'));
+  const isDark = bgDesktop === 'dark';
+  const muted = block.styles.mutedColor || (isDark ? '#a1a1aa' : theme.mutedColor);
+  const fg = block.styles.textColor || (isDark ? '#f4f4f5' : theme.textColor);
+  const headingFg = block.styles.headingColor || fg;
+  const idAttr = block.styles.anchorId ? ` id="${escapeHtml(block.styles.anchorId)}"` : '';
+  const extraCls = block.styles.cssClasses ? ` ${escapeHtml(block.styles.cssClasses)}` : '';
+
+  if (block.type === 'spacer') {
+    return `<div${idAttr} class="blk-${safeId}${extraCls}" aria-hidden="true"></div>`;
+  }
+
+  const overlay = block.styles.backgroundOverlay;
+  const showOverlay = Boolean(block.styles.backgroundImage && overlay && overlay.opacity > 0);
+  const overlayHtml =
+    showOverlay && overlay
+      ? `<div aria-hidden="true" style="position:absolute;inset:0;background-color:${escapeHtml(overlay.color)};opacity:${overlay.opacity};pointer-events:none;"></div>`
+      : '';
 
   const wrap = (inner: string) =>
-    `<section style="background:${bg};color:${fg};padding:${pad};text-align:${align};"><div style="max-width:${maxW};margin:0 auto;padding:0 24px;">${inner}</div></section>`;
+    `<section${idAttr} class="blk-${safeId}${extraCls}">${overlayHtml}<div class="cf-inner" style="position:relative;z-index:1;width:100%;max-width:${maxW};margin:0 auto;padding:0 24px;">${inner}</div></section>`;
+
+  const justifyButtons =
+    alignDesktop === 'center' ? 'center' : alignDesktop === 'right' ? 'flex-end' : 'flex-start';
 
   switch (block.type) {
     case 'hero': {
       const p = block.props as HeroProps;
-      const buttons = `<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:${align === 'center' ? 'center' : 'flex-start'};margin-top:24px;">
+      const buttons = `<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:${justifyButtons};margin-top:24px;">
         <a href="${safeUrl(p.primaryHref)}" style="display:inline-block;padding:12px 20px;background:${theme.accentColor};color:#ffffff;text-decoration:none;border-radius:${rad};font-weight:600;font-size:14px;">${escapeHtml(p.primaryLabel)}</a>
         ${p.secondaryLabel ? `<a href="${safeUrl(p.secondaryHref)}" style="display:inline-block;padding:12px 20px;border:1px solid #d4d4d8;color:${fg};text-decoration:none;border-radius:${rad};font-weight:500;font-size:14px;">${escapeHtml(p.secondaryLabel)}</a>` : ''}
       </div>`;
@@ -107,79 +296,72 @@ function renderBlockHtml(block: SiteBlock, theme: SiteTheme): string {
         : '';
       return wrap(`
         ${p.kicker ? `<p style="font-size:13px;color:${muted};margin:0 0 12px;">${escapeHtml(p.kicker)}</p>` : ''}
-        <h1 style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:clamp(32px,4.5vw,52px);line-height:1.1;letter-spacing:-0.025em;margin:0 0 16px;">${escapeHtml(p.heading)}</h1>
-        <p style="font-size:17px;line-height:1.6;color:${muted};max-width:680px;${align === 'center' ? 'margin:0 auto;' : 'margin:0;'}">${escapeHtml(p.body)}</p>
+        <h1 class="cf-heading" style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:clamp(32px,4.5vw,52px);line-height:1.1;letter-spacing:-0.025em;color:${headingFg};margin:0 0 16px;">${escapeHtml(p.heading)}</h1>
+        <div class="rich-content cf-body" style="font-size:17px;line-height:1.6;color:${muted};max-width:680px;${alignMarginCss(alignDesktop)}">${renderContentHtml(p.body)}</div>
         ${buttons}
         ${media}
       `);
     }
     case 'editorial_split': {
       const p = block.props as EditorialSplitProps;
+      const imgPos = resolveResponsive(p.imagePosition, 'desktop');
       const img = `<img src="${safeUrl(p.imageUrl)}" alt="${escapeHtml(p.imageAlt)}" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:${rad};display:block;" />`;
       const text = `<div style="text-align:left;display:flex;flex-direction:column;justify-content:center;">
-        <h2 style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:30px;line-height:1.2;margin:0 0 14px;">${escapeHtml(p.heading)}</h2>
-        <p style="font-size:16px;line-height:1.65;color:${muted};margin:0 0 20px;">${escapeHtml(p.body)}</p>
+        <h2 class="cf-heading" style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:30px;line-height:1.2;color:${headingFg};margin:0 0 14px;">${escapeHtml(p.heading)}</h2>
+        <div class="rich-content cf-body" style="font-size:16px;line-height:1.65;color:${muted};margin:0 0 20px;">${renderContentHtml(p.body)}</div>
         ${p.linkLabel ? `<a href="${safeUrl(p.linkHref)}" style="color:${theme.accentColor};text-decoration:none;font-weight:600;font-size:14px;">${escapeHtml(p.linkLabel)} &rarr;</a>` : ''}
       </div>`;
       return wrap(
-        `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px;align-items:center;">${p.imagePosition === 'left' ? img + text : text + img}</div>`,
+        `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px;align-items:center;">${imgPos === 'left' ? img + text : text + img}</div>`,
       );
     }
     case 'feature_grid': {
       const p = block.props as FeatureGridProps;
       const cards = p.items
         .map(
-          (item) => `<div style="text-align:left;padding-top:16px;border-top:1px solid ${block.styles.background === 'dark' ? '#3f3f46' : '#e4e4e7'};">
-            <h3 style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:17px;margin:0 0 8px;">${escapeHtml(item.title)}</h3>
-            <p style="font-size:14px;line-height:1.6;color:${muted};margin:0;">${escapeHtml(item.description)}</p>
+          (item) => `<div style="text-align:left;padding-top:16px;border-top:1px solid ${isDark ? '#3f3f46' : '#e4e4e7'};">
+            <h3 class="cf-heading" style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:17px;color:${headingFg};margin:0 0 8px;">${escapeHtml(item.title)}</h3>
+            <div class="rich-content cf-body" style="font-size:14px;line-height:1.6;color:${muted};margin:0;">${renderContentHtml(item.description)}</div>
           </div>`,
         )
         .join('');
       return wrap(`
-        <h2 style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:28px;margin:0 0 8px;">${escapeHtml(p.heading)}</h2>
-        ${p.subtitle ? `<p style="font-size:15px;color:${muted};margin:0 0 32px;max-width:620px;${align === 'center' ? 'margin-left:auto;margin-right:auto;' : ''}">${escapeHtml(p.subtitle)}</p>` : ''}
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(${p.columns === 3 ? '220px' : '300px'},1fr));gap:28px;">${cards}</div>
+        <h2 class="cf-heading" style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:28px;color:${headingFg};margin:0 0 8px;">${escapeHtml(p.heading)}</h2>
+        ${p.subtitle ? `<p class="cf-body" style="font-size:15px;color:${muted};margin:0 0 32px;max-width:620px;${alignMarginCss(alignDesktop)}">${escapeHtml(p.subtitle)}</p>` : ''}
+        <div class="cf-grid" style="display:grid;gap:28px;">${cards}</div>
       `);
     }
     case 'rich_text': {
       const p = block.props as RichTextProps;
-      const paragraphs = p.body
-        .split('\n\n')
-        .filter(Boolean)
-        .map((para) => `<p style="font-size:16px;line-height:1.7;color:${muted};margin:0 0 16px;">${escapeHtml(para)}</p>`)
-        .join('');
       return wrap(
-        `<div style="max-width:720px;${align === 'center' ? 'margin:0 auto;' : ''}">
-          ${p.heading ? `<h2 style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:28px;margin:0 0 16px;">${escapeHtml(p.heading)}</h2>` : ''}
-          ${paragraphs}
+        `<div style="max-width:720px;${alignMarginCss(alignDesktop)}">
+          ${p.heading ? `<h2 class="cf-heading" style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:28px;color:${headingFg};margin:0 0 16px;">${escapeHtml(p.heading)}</h2>` : ''}
+          <div class="rich-content cf-body" style="font-size:16px;line-height:1.7;color:${muted};">${renderContentHtml(p.body)}</div>
         </div>`,
       );
     }
     case 'image_banner': {
       const p = block.props as ImageBannerProps;
+      const aspect = resolveResponsive(p.aspect, 'desktop');
       return wrap(`<figure style="margin:0;">
-        <img src="${safeUrl(p.imageUrl)}" alt="${escapeHtml(p.imageAlt)}" style="width:100%;aspect-ratio:${p.aspect === 'wide' ? '16/9' : '4/3'};object-fit:cover;border-radius:${rad};display:block;" />
+        <img src="${safeUrl(p.imageUrl)}" alt="${escapeHtml(p.imageAlt)}" style="width:100%;aspect-ratio:${aspect === 'wide' ? '16/9' : '4/3'};object-fit:cover;border-radius:${rad};display:block;" />
         ${p.caption ? `<figcaption style="font-size:13px;color:${muted};margin-top:10px;">${escapeHtml(p.caption)}</figcaption>` : ''}
       </figure>`);
     }
     case 'quote': {
       const p = block.props as QuoteProps;
-      return wrap(`<blockquote style="margin:0;max-width:740px;${align === 'center' ? 'margin:0 auto;' : ''}">
-        <p style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:24px;line-height:1.45;margin:0 0 16px;">&ldquo;${escapeHtml(p.text)}&rdquo;</p>
+      return wrap(`<blockquote style="margin:0;max-width:740px;${alignMarginCss(alignDesktop)}">
+        <div class="rich-content cf-heading" style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:24px;line-height:1.45;color:${headingFg};margin:0 0 16px;">${renderContentHtml(p.text)}</div>
         <footer style="font-size:14px;color:${muted};">${escapeHtml(p.attribution)}${p.role ? ` &middot; ${escapeHtml(p.role)}` : ''}</footer>
       </blockquote>`);
     }
     case 'cta': {
       const p = block.props as CtaProps;
-      return wrap(`<div style="max-width:680px;${align === 'center' ? 'margin:0 auto;' : ''}">
-        <h2 style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:30px;margin:0 0 12px;">${escapeHtml(p.heading)}</h2>
-        <p style="font-size:16px;line-height:1.6;color:${muted};margin:0 0 24px;">${escapeHtml(p.body)}</p>
+      return wrap(`<div style="max-width:680px;${alignMarginCss(alignDesktop)}">
+        <h2 class="cf-heading" style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-size:30px;color:${headingFg};margin:0 0 12px;">${escapeHtml(p.heading)}</h2>
+        <div class="rich-content cf-body" style="font-size:16px;line-height:1.6;color:${muted};margin:0 0 24px;">${renderContentHtml(p.body)}</div>
         <a href="${safeUrl(p.buttonHref)}" style="display:inline-block;padding:12px 22px;background:${theme.accentColor};color:#ffffff;text-decoration:none;border-radius:${rad};font-weight:600;font-size:14px;">${escapeHtml(p.buttonLabel)}</a>
       </div>`);
-    }
-    case 'spacer': {
-      const p = block.props as SpacerProps;
-      return `<div style="height:${Math.max(8, Math.min(240, p.height))}px;background:${bg};"></div>`;
     }
   }
 }
@@ -190,8 +372,8 @@ export function compilePageHtml(
   footer: FooterPart,
   theme: SiteTheme,
 ): string {
-  const maxW = containerMaxWidth(theme.containerWidth);
-  const rad = radiusValue(theme.borderRadius);
+  const maxW = containerMaxWidth(resolveResponsive(theme.containerWidth, 'desktop'));
+  const rad = radiusValue(resolveResponsive(theme.borderRadius, 'desktop'));
 
   const navHtml = header.navItems
     .map(
@@ -207,6 +389,7 @@ export function compilePageHtml(
     )
     .join('');
 
+  const responsiveCss = page.blocks.map((block) => buildResponsiveCss(block, theme)).join('\n');
   const bodyHtml = page.blocks.map((block) => renderBlockHtml(block, theme)).join('\n');
 
   return `<!doctype html>
@@ -219,6 +402,16 @@ export function compilePageHtml(
   <style>
     body { margin: 0; font-family: '${escapeHtml(theme.bodyFont)}', system-ui, sans-serif; background: ${theme.backgroundColor}; color: ${theme.textColor}; }
     * { box-sizing: border-box; }
+    .rich-content p { margin: 0 0 0.75em; }
+    .rich-content p:last-child { margin-bottom: 0; }
+    .rich-content h2 { font-size: 1.35em; margin: 1em 0 0.4em; }
+    .rich-content h3 { font-size: 1.1em; margin: 0.8em 0 0.35em; }
+    .rich-content ul, .rich-content ol { padding-left: 1.4em; margin: 0.5em 0 0.75em; }
+    .rich-content blockquote { border-left: 2px solid #d4d4d8; padding-left: 1em; margin: 0.75em 0; opacity: 0.85; }
+    .rich-content code { font-family: monospace; background: rgba(113,113,122,0.12); padding: 0.1em 0.35em; border-radius: 3px; }
+    .rich-content pre { font-family: monospace; background: rgba(24,24,27,0.06); padding: 0.8em 1em; border-radius: 6px; overflow-x: auto; }
+    .rich-content a { text-decoration: underline; }
+    ${responsiveCss}
   </style>
 </head>
 <body>
@@ -236,7 +429,7 @@ export function compilePageHtml(
     <div style="max-width:${maxW};margin:0 auto;display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between;">
       <div>
         <div style="font-weight:600;font-size:14px;margin-bottom:4px;">${escapeHtml(header.siteTitle)}</div>
-        <div style="font-size:13px;color:${theme.mutedColor};">${escapeHtml(footer.brandNote)}</div>
+        <div class="rich-content" style="font-size:13px;color:${theme.mutedColor};">${renderContentHtml(footer.brandNote)}</div>
       </div>
       <div style="display:flex;gap:20px;">${footerLinks}</div>
       <div style="font-size:12px;color:${theme.mutedColor};">${escapeHtml(footer.copyright)}</div>
@@ -294,10 +487,11 @@ export function buildKvEntries(snapshot: SiteSnapshot): KvEntry[] {
 }
 
 export function generateWranglerToml(site: SiteData): string {
-  const safeName = site.siteName
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-|-$/g, '') || 'cffse-site';
+  const safeName =
+    site.siteName
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-|-$/g, '') || 'cffse-site';
 
   return `name = "${safeName}"
 compatibility_date = "2025-01-01"

@@ -3,9 +3,11 @@ import {
   ArrowDown,
   ArrowUp,
   Copy,
+  ExternalLink,
   Eye,
   FileText,
   Layers,
+  LogOut,
   Monitor,
   Palette,
   Plus,
@@ -14,9 +16,11 @@ import {
   Smartphone,
   Tablet,
   Trash2,
+  Tv,
   Undo2,
 } from 'lucide-react';
 import { BLOCK_LIBRARY } from '../data/defaultSite';
+import { BREAKPOINT_WIDTH_HINT } from '../utils/responsive';
 import type {
   BlockType,
   FooterPart,
@@ -62,6 +66,8 @@ interface EditorViewProps {
   onRedo: () => void;
   onSave: () => void;
   onPreview: () => void;
+  onViewSite?: () => void;
+  onLogout?: () => void;
 }
 
 type LeftTab = 'pages' | 'blocks' | 'parts';
@@ -97,6 +103,8 @@ export function EditorView({
   onRedo,
   onSave,
   onPreview,
+  onViewSite,
+  onLogout,
 }: EditorViewProps) {
   const [leftTab, setLeftTab] = useState<LeftTab>('blocks');
   const [creatingPage, setCreatingPage] = useState(false);
@@ -123,7 +131,13 @@ export function EditorView({
   };
 
   const canvasMaxWidth =
-    viewport === 'mobile' ? 'max-w-[390px]' : viewport === 'tablet' ? 'max-w-[768px]' : 'max-w-[1160px]';
+    viewport === 'mobile'
+      ? 'max-w-[390px]'
+      : viewport === 'tablet'
+        ? 'max-w-[768px]'
+        : viewport === 'ultrawide'
+          ? 'max-w-[1440px]'
+          : 'max-w-[1160px]';
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -152,13 +166,14 @@ export function EditorView({
           </span>
         </div>
 
-        {/* Viewport selector */}
+        {/* Viewport selector: 4 breakpoints */}
         <div className="flex items-center gap-1 p-0.5 bg-zinc-200/70 rounded-md" role="group" aria-label="Canvas width">
           {(
             [
-              { id: 'desktop', label: 'Desktop', icon: Monitor },
-              { id: 'tablet', label: 'Tablet', icon: Tablet },
-              { id: 'mobile', label: 'Mobile', icon: Smartphone },
+              { id: 'mobile', label: 'Mobile (390px)', icon: Smartphone },
+              { id: 'tablet', label: 'Tablet (768px)', icon: Tablet },
+              { id: 'desktop', label: 'Desktop (1160px)', icon: Monitor },
+              { id: 'ultrawide', label: 'Ultrawide (1440px)', icon: Tv },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
             <button
@@ -176,6 +191,9 @@ export function EditorView({
               <Icon className="w-3.5 h-3.5" />
             </button>
           ))}
+          <span className="hidden md:inline text-[11px] font-mono text-zinc-500 px-1.5 tabular-nums">
+            {BREAKPOINT_WIDTH_HINT[viewport]}
+          </span>
         </div>
 
         {/* History & actions */}
@@ -218,6 +236,28 @@ export function EditorView({
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? 'Saving…' : dirty ? 'Save draft' : 'Saved'}</span>
           </button>
+          {onViewSite && (
+            <button
+              type="button"
+              onClick={onViewSite}
+              title="Back to live site"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-md text-zinc-700 hover:bg-zinc-100 transition-colors whitespace-nowrap"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">View site</span>
+            </button>
+          )}
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Sign out"
+              aria-label="Sign out"
+              className="p-1.5 rounded-md border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -439,7 +479,7 @@ export function EditorView({
                   : 'hover:ring-1 hover:ring-inset hover:ring-orange-400'
               }`}
             >
-              <SiteHeaderPreview header={header} theme={theme} />
+              <SiteHeaderPreview header={header} theme={theme} viewport={viewport} />
             </div>
 
             {/* Page blocks */}
@@ -522,7 +562,7 @@ export function EditorView({
                           </button>
                         </div>
                       )}
-                      <BlockRenderer block={block} theme={theme} />
+                      <BlockRenderer block={block} theme={theme} viewport={viewport} isEditor />
                     </div>
                   );
                 })}
@@ -543,7 +583,7 @@ export function EditorView({
                   : 'hover:ring-1 hover:ring-inset hover:ring-orange-400'
               }`}
             >
-              <SiteFooterPreview header={header} footer={footer} theme={theme} />
+              <SiteFooterPreview header={header} footer={footer} theme={theme} viewport={viewport} />
             </div>
           </div>
         </main>
@@ -557,6 +597,8 @@ export function EditorView({
             footer={footer}
             theme={theme}
             media={media}
+            viewport={viewport}
+            onViewportChange={onViewportChange}
             onUpdateBlock={onUpdateBlock}
             onUpdateHeader={onUpdateHeader}
             onUpdateFooter={onUpdateFooter}

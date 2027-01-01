@@ -1,4 +1,5 @@
 import type { PagesContext } from '../_types';
+import { getSessionUser } from './auth/_shared';
 
 export async function onRequestGet({ env }: PagesContext): Promise<Response> {
   if (!env.PAGE_CACHE) {
@@ -23,6 +24,13 @@ export async function onRequestGet({ env }: PagesContext): Promise<Response> {
 }
 
 export async function onRequestDelete({ request, env }: PagesContext): Promise<Response> {
+  if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD) {
+    return Response.json({ error: 'Authentication not configured' }, { status: 403 });
+  }
+  const user = await getSessionUser(request, env);
+  if (!user) {
+    return Response.json({ error: 'Authentication required' }, { status: 401 });
+  }
   if (!env.PAGE_CACHE) {
     return Response.json({ ok: true, remaining: 0, mode: 'unbound' });
   }

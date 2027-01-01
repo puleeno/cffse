@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,14 +34,176 @@ interface StoredSiteRecord {
   footer: unknown;
 }
 
+interface AdminAccount {
+  email: string;
+  salt: string;
+  hash: string;
+}
+
+const SESSION_COOKIE = 'cffse_session';
+const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 days
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+function hashPassword(password: string, salt = crypto.randomBytes(16).toString('hex')): { salt: string; hash: string } {
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+function verifyPassword(password: string, account: AdminAccount): boolean {
+  const derived = crypto.scryptSync(password, account.salt, 64);
+  const stored = Buffer.from(account.hash, 'hex');
+  if (derived.length !== stored.length) return false;
+  return crypto.timingSafeEqual(derived, stored);
+}
+
+function signSession(email: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({ email, exp: Date.now() + SESSION_MAX_AGE_SEC * 1000 }),
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    out[key] = decodeURIComponent(val);
+  }
+  return out;
+}
+
+function getSessionUser(req: express.Request): { email: string; role: 'admin' } | null {
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies[SESSION_COOKIE];
+  if (!token) return null;
+  const dot = token.indexOf('.');
+  if (dot === -1) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
+      email?: string;
+      exp?: number;
+    };
+    if (!decoded.email || typeof decoded.exp !== 'number' || decoded.exp < Date.now()) {
+      return null;
+    }
+    return { email: decoded.email, role: 'admin' };
+  } catch {
+    return null;
+  }
+}
+
+function setSessionCookie(req: express.Request, res: express.Response, token: string, clear = false): void {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const parts = [
+    `${SESSION_COOKIE}=${clear ? '' : encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${clear ? 0 : SESSION_MAX_AGE_SEC}`,
+  ];
+  if (isHttps) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function requireAuth(req: express.Request, res: express.Response): { email: string; role: 'admin' } | null {
+  const user = getSessionUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Authentication required' });
+    return null;
+  }
+  return user;
+}
+
+let adminAccount: AdminAccount | null = null;
+if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+  const { salt, hash } = hashPassword(process.env.ADMIN_PASSWORD);
+  adminAccount = {
+    email: process.env.ADMIN_EMAIL.trim().toLowerCase(),
+    salt,
+    hash,
+  };
+}
+
 let d1SiteState: StoredSiteRecord | null = null;
 const kvStore = new Map<string, StoredKvEntry>();
 const r2Store = new Map<string, { key: string; name: string; mimeType: string; sizeBytes: number; uploadedAt: string }>();
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', true);
   app.use(express.json({ limit: '15mb' }));
   app.use('/docs', express.static(path.resolve(__dirname, 'docs')));
+
+  // Auth status
+  app.get('/api/auth/status', (req, res) => {
+    const user = getSessionUser(req);
+    res.json({
+      authenticated: Boolean(user),
+      user,
+      needsSetup: adminAccount === null,
+    });
+  });
+
+  // First-time admin setup (only allowed when no admin account exists yet)
+  app.post('/api/auth/setup', (req, res) => {
+    if (adminAccount !== null) {
+      res.status(409).json({ error: 'Admin account is already configured. Please sign in.' });
+      return;
+    }
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!email || !email.includes('@')) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      return;
+    }
+    const { salt, hash } = hashPassword(password);
+    adminAccount = { email, salt, hash };
+    setSessionCookie(req, res, signSession(email));
+    res.status(201).json({ ok: true, user: { email, role: 'admin' } });
+  });
+
+  // Sign in
+  app.post('/api/auth/login', (req, res) => {
+    if (adminAccount === null) {
+      res.status(400).json({ error: 'No admin account configured yet.', needsSetup: true });
+      return;
+    }
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+    if (email !== adminAccount.email || !verifyPassword(password, adminAccount)) {
+      res.status(401).json({ error: 'Invalid email or password.' });
+      return;
+    }
+    setSessionCookie(req, res, signSession(adminAccount.email));
+    res.json({ ok: true, user: { email: adminAccount.email, role: 'admin' } });
+  });
+
+  // Sign out
+  app.post('/api/auth/logout', (req, res) => {
+    setSessionCookie(req, res, '', true);
+    res.json({ ok: true });
+  });
 
   // Health / runtime binding summary
   app.get('/api/health', (_req, res) => {
@@ -63,8 +226,9 @@ async function startServer() {
     });
   });
 
-  // D1: save site draft state
+  // D1: save site draft state (protected)
   app.put('/api/d1/site', (req, res) => {
+    if (!requireAuth(req, res)) return;
     const body = req.body;
     if (!body || typeof body !== 'object' || !Array.isArray(body.pages)) {
       res.status(400).json({ error: 'Invalid site payload' });
@@ -124,8 +288,9 @@ async function startServer() {
     res.json({ entries: Array.from(kvStore.values()) });
   });
 
-  // KV: purge all or a single key
+  // KV: purge all or a single key (protected)
   app.delete('/api/kv', (req, res) => {
+    if (!requireAuth(req, res)) return;
     const key = typeof req.query.key === 'string' ? req.query.key : null;
     if (key) {
       kvStore.delete(key);

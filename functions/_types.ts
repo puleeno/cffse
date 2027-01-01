@@ -40,6 +40,9 @@ export interface Env {
   PAGE_CACHE?: KVNamespace;
   MEDIA_BUCKET?: R2Bucket;
   SITE_DOMAIN?: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSWORD?: string;
+  SESSION_SECRET?: string;
 }
 
 export interface PagesContext {

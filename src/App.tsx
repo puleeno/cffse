@@ -3,6 +3,8 @@ import { DataView } from './components/DataView';
 import { DeployView } from './components/DeployView';
 import { EditorView } from './components/EditorView';
 import type { SelectionTarget } from './components/InspectorPanel';
+import { LiveSiteView } from './components/LiveSiteView';
+import { LoginModal, type AuthUser } from './components/LoginModal';
 import { MediaView } from './components/MediaView';
 import { PreviewModal } from './components/PreviewModal';
 import { SeoView } from './components/SeoView';
@@ -28,6 +30,7 @@ import { buildKvEntries } from './utils/compiler';
 
 const STORAGE_KEY = 'cffse_studio_state_v1';
 const MAX_HISTORY = 40;
+const AUTH_PATHS = new Set(['/login', '/admin', '/editor']);
 
 function extractSnapshot(site: SiteData): SiteSnapshot {
   return {
@@ -58,16 +61,24 @@ function loadInitialSite(): SiteData {
   return createDefaultSiteData();
 }
 
+function resolvePageFromPath(pages: SitePage[], pathname: string): SitePage {
+  const normalized = pathname !== '/' && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  return pages.find((p) => p.slug === normalized) ?? pages[0];
+}
+
 export function App() {
   const [site, setSite] = useState<SiteData>(loadInitialSite);
+  const [mode, setMode] = useState<'site' | 'editor'>('site');
   const [view, setView] = useState<ViewMode>('editor');
   const [activePageId, setActivePageId] = useState<string>(() => {
     const initial = loadInitialSite();
-    return initial.pages[0]?.id ?? 'page-home';
+    const matched = resolvePageFromPath(initial.pages, window.location.pathname);
+    return matched?.id ?? 'page-home';
   });
   const [selection, setSelection] = useState<SelectionTarget>(() => {
     const initial = loadInitialSite();
-    const firstBlock = initial.pages[0]?.blocks[0];
+    const matched = resolvePageFromPath(initial.pages, window.location.pathname);
+    const firstBlock = matched?.blocks[0];
     return firstBlock ? { kind: 'block', id: firstBlock.id } : { kind: 'page' };
   });
   const [viewport, setViewport] = useState<ViewportSize>('desktop');
@@ -75,6 +86,11 @@ export function App() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [needsSetup, setNeedsSetup] = useState(true);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const pendingEditorAfterLoginRef = useRef(false);
 
   const historyRef = useRef<{ past: SiteSnapshot[]; future: SiteSnapshot[] }>({
     past: [],
@@ -96,6 +112,7 @@ export function App() {
       await fetch('/api/d1/site', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify(nextSite),
       });
     } catch {
@@ -103,13 +120,61 @@ export function App() {
     }
   }, []);
 
-  // Hydrate backend stub on initial load
+  // Check authentication status & hydrate public site from backend on initial load
   useEffect(() => {
-    void syncServer(site);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+
+    const init = async () => {
+      try {
+        const res = await fetch('/api/auth/status', { credentials: 'same-origin' });
+        if (res.ok && active) {
+          const data = (await res.json()) as {
+            authenticated?: boolean;
+            user?: AuthUser | null;
+            needsSetup?: boolean;
+          };
+          setNeedsSetup(Boolean(data.needsSetup));
+          if (data.authenticated && data.user) {
+            setAuthUser(data.user);
+            if (window.location.pathname === '/admin' || window.location.pathname === '/editor') {
+              setMode('editor');
+            }
+          } else if (AUTH_PATHS.has(window.location.pathname)) {
+            pendingEditorAfterLoginRef.current = window.location.pathname !== '/login';
+            setLoginOpen(true);
+          }
+        }
+      } catch {
+        // Ignore offline auth status check error
+      }
+
+      try {
+        const siteRes = await fetch('/api/d1/site');
+        if (siteRes.ok && active) {
+          const data = (await siteRes.json()) as {
+            site?: Partial<SiteData> | null;
+            kvCache?: SiteData['kvCache'];
+          };
+          if (data.site && Array.isArray(data.site.pages) && data.site.pages.length > 0) {
+            setSite((prev) => ({
+              ...prev,
+              ...data.site,
+              kvCache: Array.isArray(data.kvCache) && data.kvCache.length > 0 ? data.kvCache : prev.kvCache,
+            }));
+          }
+        }
+      } catch {
+        // Keep localStorage state
+      }
+    };
+
+    void init();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Mirror state to localStorage
+  // Mirror state to localStorage when edits occur while signed in
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(site));
@@ -117,6 +182,50 @@ export function App() {
       // Quota exceeded; ignore silently
     }
   }, [site]);
+
+  // Browser back/forward navigation
+  useEffect(() => {
+    const onPopState = () => {
+      const path = window.location.pathname;
+      if (path === '/admin' || path === '/editor') {
+        if (authUser) {
+          setMode('editor');
+        } else {
+          pendingEditorAfterLoginRef.current = true;
+          setMode('site');
+          setLoginOpen(true);
+        }
+        return;
+      }
+      if (path === '/login') {
+        setMode('site');
+        if (!authUser) setLoginOpen(true);
+        return;
+      }
+      setMode('site');
+      const matched = resolvePageFromPath(site.pages, path);
+      if (matched) setActivePageId(matched.id);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [authUser, site.pages]);
+
+  // Optional shortcut: Ctrl/Cmd + Shift + E to toggle editor (or open sign-in)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        if (authUser) {
+          setMode((prev) => (prev === 'site' ? 'editor' : 'site'));
+        } else {
+          pendingEditorAfterLoginRef.current = true;
+          setLoginOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authUser]);
 
   const commitChange = useCallback((updater: (prev: SiteData) => SiteData) => {
     setSite((prev) => {
@@ -168,6 +277,68 @@ export function App() {
   }, []);
 
   const activePage = site.pages.find((p) => p.id === activePageId) ?? site.pages[0];
+
+  const handleSiteNavigate = (slug: string) => {
+    const target = site.pages.find((p) => p.slug === slug);
+    if (!target) return;
+    setActivePageId(target.id);
+    if (window.location.pathname !== slug) {
+      window.history.pushState({}, '', slug);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleEnterEditor = () => {
+    if (!authUser) {
+      pendingEditorAfterLoginRef.current = true;
+      setLoginOpen(true);
+      return;
+    }
+    const firstBlock = activePage.blocks[0];
+    setSelection(firstBlock ? { kind: 'block', id: firstBlock.id } : { kind: 'page' });
+    setView('editor');
+    setMode('editor');
+  };
+
+  const handleViewSite = () => {
+    setMode('site');
+    if (window.location.pathname !== activePage.slug) {
+      window.history.pushState({}, '', activePage.slug);
+    }
+    window.scrollTo({ top: 0 });
+  };
+
+  const handleLoginSuccess = (user: AuthUser) => {
+    setAuthUser(user);
+    setNeedsSetup(false);
+    setLoginOpen(false);
+    void syncServer(site);
+    if (pendingEditorAfterLoginRef.current) {
+      pendingEditorAfterLoginRef.current = false;
+      const firstBlock = activePage.blocks[0];
+      setSelection(firstBlock ? { kind: 'block', id: firstBlock.id } : { kind: 'page' });
+      setView('editor');
+      setMode('editor');
+    } else if (window.location.pathname === '/login') {
+      window.history.replaceState({}, '', activePage.slug);
+    }
+    showNotice(`Signed in as ${user.email}`);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch {
+      // Clear local session state regardless
+    }
+    setAuthUser(null);
+    setMode('site');
+    setPreviewOpen(false);
+    if (AUTH_PATHS.has(window.location.pathname)) {
+      window.history.replaceState({}, '', activePage.slug);
+    }
+    showNotice('Signed out');
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -417,6 +588,7 @@ export function App() {
     try {
       await fetch(key ? `/api/kv?key=${encodeURIComponent(key)}` : '/api/kv', {
         method: 'DELETE',
+        credentials: 'same-origin',
       });
     } catch {
       // Ignore stub network error
@@ -456,13 +628,58 @@ export function App() {
     { id: 'seo', label: 'SEO' },
   ];
 
+  // Default public frontend view (no editor UI until authenticated and Edit clicked)
+  if (mode === 'site' || !authUser) {
+    return (
+      <>
+        <LiveSiteView
+          site={site}
+          page={activePage}
+          user={authUser}
+          onNavigate={handleSiteNavigate}
+          onOpenLogin={() => {
+            pendingEditorAfterLoginRef.current = false;
+            setLoginOpen(true);
+          }}
+          onEnterEditor={handleEnterEditor}
+          onLogout={() => void handleLogout()}
+        />
+
+        {loginOpen && (
+          <LoginModal
+            needsSetup={needsSetup}
+            onSuccess={handleLoginSuccess}
+            onClose={() => {
+              pendingEditorAfterLoginRef.current = false;
+              setLoginOpen(false);
+              if (AUTH_PATHS.has(window.location.pathname)) {
+                window.history.replaceState({}, '', activePage.slug);
+              }
+            }}
+          />
+        )}
+
+        {notice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-4 left-4 z-50 px-4 py-2.5 text-xs font-medium bg-zinc-900 text-white rounded-md shadow-md"
+          >
+            {notice}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="h-full flex flex-col bg-white text-zinc-900">
-      {/* Top Bar Contract: single wordmark | 4 concise nav links | 1 primary CTA */}
+      {/* Top Bar Contract: single wordmark | concise nav links | 1 primary CTA */}
       <header className="flex items-center justify-between gap-8 px-5 h-14 border-b border-zinc-200 bg-white shrink-0">
         <button
           type="button"
-          onClick={() => setView('editor')}
+          onClick={handleViewSite}
+          title="Back to live site"
           className="font-display text-lg font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 cursor-pointer"
         >
           cffse
@@ -532,6 +749,8 @@ export function App() {
           onRedo={handleRedo}
           onSave={() => void handleSave()}
           onPreview={() => setPreviewOpen(true)}
+          onViewSite={handleViewSite}
+          onLogout={() => void handleLogout()}
         />
       )}
 

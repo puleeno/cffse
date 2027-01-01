@@ -1,4 +1,5 @@
 import type { PagesContext } from '../../_types';
+import { getSessionUser } from '../auth/_shared';
 
 const SITE_ROW_ID = 'default';
 
@@ -82,6 +83,13 @@ export async function onRequestGet({ env }: PagesContext): Promise<Response> {
 }
 
 export async function onRequestPut({ request, env }: PagesContext): Promise<Response> {
+  if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD) {
+    return Response.json({ error: 'Authentication not configured' }, { status: 403 });
+  }
+  const user = await getSessionUser(request, env);
+  if (!user) {
+    return Response.json({ error: 'Authentication required' }, { status: 401 });
+  }
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || !Array.isArray(body.pages)) {
     return Response.json({ error: 'Invalid site payload' }, { status: 400 });

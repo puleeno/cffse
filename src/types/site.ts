@@ -1,8 +1,63 @@
 export type ViewMode = 'editor' | 'media' | 'data' | 'deploy' | 'seo';
-export type ViewportSize = 'desktop' | 'tablet' | 'mobile';
+export type Breakpoint = 'mobile' | 'tablet' | 'desktop' | 'ultrawide';
+export type ViewportSize = Breakpoint;
 export type BlockPadding = 'none' | 'sm' | 'md' | 'lg';
-export type BlockBackground = 'white' | 'subtle' | 'dark';
-export type BlockAlign = 'left' | 'center';
+export type BlockBackground = 'white' | 'subtle' | 'dark' | 'custom';
+export type BlockAlign = 'left' | 'center' | 'right';
+export type VerticalAlignToken = 'start' | 'center' | 'end';
+export type BorderRadiusToken = 'none' | 'sm' | 'md' | 'lg';
+export type ContainerWidthToken = 'narrow' | 'standard' | 'wide' | 'full';
+export type GridColumnsToken = 1 | 2 | 3 | 4;
+export type ImageAspectToken = 'wide' | 'classic';
+export type ImagePositionToken = 'left' | 'right';
+export type HeadingScaleToken = 'sm' | 'md' | 'lg';
+export type BoxShadowToken = 'none' | 'sm' | 'md' | 'lg';
+export type BorderLineStyle = 'none' | 'solid' | 'dashed' | 'dotted';
+export type TextTransformToken = 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+export type FontWeightToken = '400' | '500' | '600' | '700';
+
+export interface ResponsiveObject<T> {
+  linked: boolean;
+  values: Record<Breakpoint, T>;
+}
+
+export type ResponsiveValue<T> = T | ResponsiveObject<T>;
+
+export interface BoxSpacing {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+  linked: boolean;
+}
+
+export interface TypographyStyle {
+  fontFamily: 'inherit' | 'Plus Jakarta Sans' | 'Public Sans' | 'IBM Plex Mono';
+  fontSize: number; // 0 = default theme size
+  fontWeight: FontWeightToken;
+  lineHeight: number; // 0 = default
+  letterSpacing: number; // px
+  textTransform: TextTransformToken;
+}
+
+export interface BorderStyle {
+  style: BorderLineStyle;
+  width: number;
+  color: string;
+  radius: number; // px
+}
+
+export interface GradientStyle {
+  enabled: boolean;
+  from: string;
+  to: string;
+  angle: number;
+}
+
+export interface OverlayStyle {
+  color: string;
+  opacity: number; // 0 to 0.9
+}
 
 export type BlockType =
   | 'hero'
@@ -22,8 +77,9 @@ export interface SiteTheme {
   mutedColor: string;
   headingFont: 'Plus Jakarta Sans' | 'Public Sans' | 'IBM Plex Mono';
   bodyFont: 'Public Sans' | 'Plus Jakarta Sans';
-  borderRadius: 'none' | 'sm' | 'md' | 'lg';
-  containerWidth: 'narrow' | 'standard' | 'wide';
+  borderRadius: ResponsiveValue<BorderRadiusToken>;
+  containerWidth: ResponsiveValue<ContainerWidthToken>;
+  headingScale?: ResponsiveValue<HeadingScaleToken>;
 }
 
 export interface NavItem {
@@ -47,9 +103,43 @@ export interface FooterPart {
 }
 
 export interface BlockStyles {
-  paddingY: BlockPadding;
-  background: BlockBackground;
-  align: BlockAlign;
+  // Core layout
+  paddingY: ResponsiveValue<BlockPadding>;
+  padding?: ResponsiveValue<BoxSpacing>;
+  margin?: ResponsiveValue<BoxSpacing>;
+  contentWidth?: ResponsiveValue<ContainerWidthToken>;
+  minHeight?: ResponsiveValue<number>;
+  verticalAlign?: ResponsiveValue<VerticalAlignToken>;
+  align: ResponsiveValue<BlockAlign>;
+
+  // Background & overlay
+  background: ResponsiveValue<BlockBackground>;
+  backgroundColor?: string;
+  backgroundGradient?: GradientStyle;
+  backgroundImage?: string;
+  backgroundSize?: 'cover' | 'contain' | 'auto';
+  backgroundPosition?: 'center' | 'top' | 'bottom' | 'left' | 'right';
+  backgroundOverlay?: OverlayStyle;
+
+  // Colors & typography
+  headingColor?: string;
+  textColor?: string;
+  mutedColor?: string;
+  headingTypography?: ResponsiveValue<TypographyStyle>;
+  bodyTypography?: ResponsiveValue<TypographyStyle>;
+
+  // Border & elevation
+  border?: ResponsiveValue<BorderStyle>;
+  boxShadow?: BoxShadowToken;
+
+  // Advanced
+  opacity?: number;
+  zIndex?: number;
+  overflow?: 'visible' | 'hidden';
+  hideOn?: Partial<Record<Breakpoint, boolean>>;
+  anchorId?: string;
+  cssClasses?: string;
+  customCss?: string;
 }
 
 export interface FeatureItem {
@@ -77,13 +167,13 @@ export interface EditorialSplitProps {
   linkHref: string;
   imageUrl: string;
   imageAlt: string;
-  imagePosition: 'left' | 'right';
+  imagePosition: ResponsiveValue<ImagePositionToken>;
 }
 
 export interface FeatureGridProps {
   heading: string;
   subtitle: string;
-  columns: 2 | 3;
+  columns: ResponsiveValue<GridColumnsToken>;
   items: FeatureItem[];
 }
 
@@ -96,7 +186,7 @@ export interface ImageBannerProps {
   imageUrl: string;
   imageAlt: string;
   caption: string;
-  aspect: 'wide' | 'classic';
+  aspect: ResponsiveValue<ImageAspectToken>;
 }
 
 export interface QuoteProps {
@@ -113,7 +203,7 @@ export interface CtaProps {
 }
 
 export interface SpacerProps {
-  height: number;
+  height: ResponsiveValue<number>;
 }
 
 export type BlockPropsMap = {
