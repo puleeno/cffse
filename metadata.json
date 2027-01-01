@@ -1,0 +1,5 @@
+{
+  "name": "cffse",
+  "description": "Cloudflare full site editing studio with block-based page authoring, D1 schema inspector, KV cache management, R2 media library, and Pages deployment snapshots.",
+  "requestFramePermissions": []
+}
