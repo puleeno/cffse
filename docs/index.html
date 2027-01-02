@@ -109,6 +109,7 @@
       <div class="container header-inner">
         <a href="./" class="brand">cffse</a>
         <nav class="nav-links" aria-label="Primary">
+          <a href="#screenshots">Screenshots</a>
           <a href="#stack">Stack</a>
           <a href="architecture.html">Architecture</a>
           <a href="getting-started.html">Getting Started</a>
@@ -209,6 +210,115 @@
                 Published routes emit pure semantic HTML and minimal inline CSS—no client-side page-builder runtime required for visitors.
               </p>
             </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="screenshots" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="shotsTitle">Explore every feature in action</h2>
+            <p class="section-sub" data-i18n="shotsSub">
+              Real screenshots captured directly from cffse — covering the visual 4-breakpoint editor, Master Slider studio, Mega Menu, 3-level Flyout, R2 Media, D1/KV Inspector, and PASETO v4 authentication.
+            </p>
+          </div>
+
+          <div class="gallery-grid">
+            <figure class="gallery-card wide">
+              <img src="screenshots/editor-studio.jpg" alt="cffse 3-pane visual block editor with 4-breakpoint switcher and WYSIWYG Markdown/HTML editor" loading="lazy" />
+              <figcaption>
+                <strong>3-Pane Visual Editor &amp; WYSIWYG Markdown/HTML</strong>
+                <span>Elementor-style Content, Style, and Advanced tabs with linked/unlinked Mobile, Tablet, Desktop, and Ultrawide breakpoints.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/mega-menu.jpg" alt="cffse Mega Menu with icons, badges, and promo card" loading="lazy" />
+              <figcaption>
+                <strong>Mega Menu &amp; Promo Card</strong>
+                <span>Multi-column rich navigation with icons, badges, descriptions, and featured imagery.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/flyout-menu.jpg" alt="cffse 3-level nested Flyout submenu" loading="lazy" />
+              <figcaption>
+                <strong>3-Level Nested Flyout Menu</strong>
+                <span>Cascading hover/click submenus engineered for deep information architecture and accessibility.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/master-slider-peek.jpg" alt="Master Slider Peek Center preset on homepage" loading="lazy" />
+              <figcaption>
+                <strong>Master Slider — Peek / Center</strong>
+                <span>GPU-composited slider track revealing neighboring slides with zero CLS and eager LCP priority.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/slider-parallax.jpg" alt="Master Slider Parallax Banner with thumbnails" loading="lazy" />
+              <figcaption>
+                <strong>Parallax Banner &amp; Thumbnails</strong>
+                <span>Scroll- and pointer-linked parallax with Ken Burns motion and interactive slide thumbnails.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/slider-builder.jpg" alt="Master Slider Builder Inspector panel" loading="lazy" />
+              <figcaption>
+                <strong>Master Slider Inspector</strong>
+                <span>Switch among 6 presets, reorder slides, and fine-tune transitions, overlays, and timing per breakpoint.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/menu-builder.jpg" alt="Menu Builder Inspector panel" loading="lazy" />
+              <figcaption>
+                <strong>Menu Builder Inspector</strong>
+                <span>6 header presets (including Glass Blur &amp; Floating Pill), submenu layouts, and dedicated mobile drawer settings.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/media-library.jpg" alt="Cloudflare R2 Media Library view" loading="lazy" />
+              <figcaption>
+                <strong>R2 Media Library</strong>
+                <span>Upload images, edit alt text for SEO, inspect dimensions, and copy reusable R2 object keys.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/data-inspector.jpg" alt="Cloudflare D1 tables and KV cache inspector" loading="lazy" />
+              <figcaption>
+                <strong>D1 Tables &amp; KV Cache Inspector</strong>
+                <span>Browse structured pages, media, and deployment rows alongside deterministic KV cache keys.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/setup-page.jpg" alt="First-run setup screen for site metadata and admin account" loading="lazy" />
+              <figcaption>
+                <strong>First-Run Setup (<code>/setup</code>)</strong>
+                <span>Automatic onboarding screen capturing website metadata and first admin credentials hashed with bcrypt.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card">
+              <img src="screenshots/login-page.jpg" alt="Standalone login page secured with PASETO v4.local and bcrypt" loading="lazy" />
+              <figcaption>
+                <strong>PASETO v4.local &amp; bcrypt Login (<code>/login</code>)</strong>
+                <span>Standalone authentication route issuing encrypted HttpOnly cookies (XChaCha20 + BLAKE2b).</span>
+              </figcaption>
+            </figure>
+
+            <figure class="gallery-card wide">
+              <img src="screenshots/deploy-panel.jpg" alt="Deploy panel with snapshot history, rollback, and wrangler.toml export" loading="lazy" />
+              <figcaption>
+                <strong>Deploy, Snapshot Rollback &amp; Export</strong>
+                <span>Publish immutable versions, restore any prior snapshot in one click, and copy production <code>wrangler.toml</code>.</span>
+              </figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -403,6 +513,8 @@ npm run dev</pre>
           heroLead: 'Author pages visually with typed JSON blocks, edit global header, footer, and theme tokens once, and compile clean semantic HTML snapshots ready for edge caching and instant rollback.',
           ctaStart: 'Read quick start guide',
           ctaArch: 'Explore architecture',
+          shotsTitle: 'Explore every feature in action',
+          shotsSub: 'Real screenshots captured directly from cffse — covering the visual 4-breakpoint editor, Master Slider studio, Mega Menu, 3-level Flyout, R2 Media, D1/KV Inspector, and PASETO v4 authentication.',
           stackTitle: 'Six Cloudflare services, one publishing loop',
           stackSub: 'Each responsibility stays cleanly isolated so editing never slows down delivery and deployments remain deterministic.',
           flowTitle: 'Author once. Compile cleanly. Roll back anytime.',
@@ -421,6 +533,8 @@ npm run dev</pre>
           heroLead: 'Thiết kế trang trực quan bằng block JSON có kiểu dữ liệu, quản lý header/footer và design token tập trung, biên dịch HTML ngữ nghĩa sạch sẵn sàng cache trên edge và rollback tức thì.',
           ctaStart: 'Hướng dẫn bắt đầu nhanh',
           ctaArch: 'Xem kiến trúc chi tiết',
+          shotsTitle: 'Hình ảnh thực tế các tính năng nổi bật',
+          shotsSub: 'Ảnh chụp trực tiếp từ cffse: trình chỉnh sửa 4 breakpoint, Master Slider, Mega Menu, Flyout 3 cấp, R2 Media, D1/KV Inspector và xác thực PASETO v4.',
           stackTitle: 'Sáu dịch vụ Cloudflare, một vòng lặp xuất bản duy nhất',
           stackSub: 'Mỗi tầng đảm nhiệm đúng một vai trò để quá trình chỉnh sửa không bao giờ làm chậm tốc độ phân phối.',
           flowTitle: 'Biên tập một lần. Biên dịch sạch. Rollback mọi lúc.',

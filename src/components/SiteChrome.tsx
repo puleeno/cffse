@@ -786,6 +786,7 @@ export function SiteFooterPreview({
 }: SiteFooterProps) {
   const maxW = containerClass(resolveResponsive(theme.containerWidth, viewport));
   const brandHtml = renderContentHtml(footer.brandNote);
+  const isStacked = viewport === 'mobile' || viewport === 'tablet';
 
   const handleLink = (e: React.MouseEvent, slug: string) => {
     if (onNavigate && slug.startsWith('/')) {
@@ -801,54 +802,63 @@ export function SiteFooterPreview({
         borderColor: '#e4e4e7',
         color: theme.textColor,
       }}
-      className="border-t"
+      className="w-full border-t overflow-hidden"
     >
-      <div
-        className={`${maxW} mx-auto px-6 py-9 flex ${
-          viewport === 'mobile' ? 'flex-col items-start' : 'flex-col sm:flex-row sm:items-center'
-        } justify-between gap-6`}
-      >
-        <div className="max-w-sm">
-          <div
-            style={{ fontFamily: `'${theme.headingFont}', sans-serif` }}
-            className="text-sm font-semibold mb-1"
-          >
-            {header.siteTitle}
-          </div>
-          <div
-            className="text-xs leading-relaxed rich-content"
-            style={{ color: theme.mutedColor }}
-            dangerouslySetInnerHTML={{ __html: brandHtml }}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-5">
-          {footer.links.map((item) => (
-            <a
-              key={item.id}
-              href={item.slug}
-              onClick={(e) => handleLink(e, item.slug)}
-              style={{ color: theme.mutedColor }}
-              className="text-xs hover:underline underline-offset-4 whitespace-nowrap"
+      <div className={`${maxW} mx-auto ${isStacked ? 'px-5 py-8' : 'px-6 py-10'}`}>
+        <div
+          className={`flex ${
+            isStacked
+              ? 'flex-col items-start gap-6'
+              : 'flex-wrap items-start justify-between gap-x-10 gap-y-6'
+          }`}
+        >
+          <div className={isStacked ? 'w-full min-w-0 break-words' : 'flex-1 basis-[260px] min-w-0 max-w-md break-words'}>
+            <div
+              style={{ fontFamily: `'${theme.headingFont}', sans-serif` }}
+              className="text-sm font-semibold mb-1.5"
             >
-              {item.label}
-            </a>
-          ))}
+              {header.siteTitle}
+            </div>
+            <div
+              className="text-xs leading-relaxed rich-content"
+              style={{ color: theme.mutedColor }}
+              dangerouslySetInnerHTML={{ __html: brandHtml }}
+            />
+          </div>
+
+          <nav
+            aria-label="Footer navigation"
+            className={`flex flex-wrap items-center gap-x-6 gap-y-2.5 min-w-0 max-w-full ${
+              isStacked ? 'justify-start' : 'justify-end pt-0.5'
+            }`}
+          >
+            {footer.links.map((item) => (
+              <a
+                key={item.id}
+                href={item.slug}
+                onClick={(e) => handleLink(e, item.slug)}
+                style={{ color: theme.mutedColor }}
+                className="text-xs hover:underline underline-offset-4 whitespace-nowrap transition-opacity hover:opacity-100 opacity-90"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
         </div>
 
-        <div className="flex items-center gap-3 text-xs whitespace-nowrap" style={{ color: theme.mutedColor }}>
-          <span className="tabular-nums">{footer.copyright}</span>
+        <div
+          style={{ borderColor: '#e4e4e7', color: theme.mutedColor }}
+          className="mt-7 pt-5 border-t flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs"
+        >
+          <span className="tabular-nums min-w-0 break-words">{footer.copyright}</span>
           {!authenticated && onOpenLogin && (
-            <>
-              <span aria-hidden="true" className="opacity-40">·</span>
-              <button
-                type="button"
-                onClick={onOpenLogin}
-                className="hover:underline underline-offset-4 cursor-pointer opacity-75 hover:opacity-100 transition-opacity"
-              >
-                Sign in
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={onOpenLogin}
+              className="shrink-0 hover:underline underline-offset-4 cursor-pointer opacity-80 hover:opacity-100 transition-opacity"
+            >
+              Sign in
+            </button>
           )}
         </div>
       </div>

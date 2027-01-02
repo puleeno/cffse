@@ -176,22 +176,58 @@ npx wrangler pages deploy dist --project-name=cffse
 
 ---
 
-## 8. Cấu hình SEO & trang tài liệu GitHub Pages
+## 8. Bảo mật xác thực (`PASETO v4.local` + `bcrypt`)
+
+cffse tích hợp sẵn cơ chế xác thực hiện đại trên cả Node.js lẫn Cloudflare Pages Functions:
+
+- **Lần chạy đầu (`/setup`)**: Nếu chưa có tài khoản thật (chưa có `.data/admin.json` ở local hoặc chưa đặt `ADMIN_EMAIL` / `ADMIN_PASSWORD` hợp lệ tối thiểu 8 ký tự), hệ thống tự chuyển thẳng sang `/setup` để khởi tạo **thông tin website** và **tài khoản quản trị** đầu tiên.
+- **Trang đăng nhập rời (`/login`)**: Các route `/admin` và `/editor` tự động chuyển hướng sang `/login?next=/editor` khi chưa đăng nhập.
+- **Mã hóa & băm mật khẩu**: Mật khẩu được băm bằng `bcrypt` (cost 12); phiên làm việc mã hóa bằng **PASETO v4.local** (`XChaCha20` + `BLAKE2b-256`, khóa `k4.local`) lưu trong `HttpOnly` cookie (`cffse_paseto`).
+
+| Màn hình khởi tạo (`/setup`) | Trang đăng nhập (`/login`) |
+| :---: | :---: |
+| ![Màn hình thiết lập lần đầu](docs/screenshots/setup-page.jpg) | ![Trang đăng nhập PASETO v4](docs/screenshots/login-page.jpg) |
+
+Biến môi trường bổ sung trên Cloudflare Pages (**Settings → Variables and Secrets**):
+
+```env
+ADMIN_EMAIL=admin@cffse.pages.dev
+ADMIN_PASSWORD=<chuoi_mat_khau_>=8_ky_tu_hoac_bcrypt_hash>
+PASETO_KEY=<k4.local.base64url_hoac_secret_ngau_nhien>
+```
+
+---
+
+## 9. Giao diện các tính năng chính
+
+| Visual Editor (4 Breakpoint + Markdown/HTML) | Master Slider Studio |
+| :---: | :---: |
+| ![Visual Editor](docs/screenshots/editor-studio.jpg) | ![Master Slider Builder](docs/screenshots/slider-builder.jpg) |
+
+| Menu Builder (Mega Menu & Flyout 3 cấp) | D1 Tables & KV Cache Inspector |
+| :---: | :---: |
+| ![Menu Builder](docs/screenshots/menu-builder.jpg) | ![Data & KV Inspector](docs/screenshots/data-inspector.jpg) |
+
+---
+
+## 10. Cấu hình SEO & trang tài liệu GitHub Pages
 
 1. Trên GitHub, mở **Settings** → **Pages** → chọn **Source: GitHub Actions**.
-2. Workflow `.github/workflows/pages.yml` sẽ tự động publish thư mục `docs/` lên `https://puleeno.github.io/cffse/`.
+2. Workflow `.github/workflows/pages.yml` sẽ tự động publish thư mục `docs/` (kèm toàn bộ thư mục ảnh `docs/screenshots/`) lên `https://puleeno.github.io/cffse/`.
 3. Vào **Google Search Console** và **Bing Webmaster Tools**, submit 2 sitemap:
    - App chính: `https://cffse.pages.dev/sitemap.xml`
    - Trang tài liệu: `https://puleeno.github.io/cffse/sitemap.xml`
 
 ---
 
-## 9. Khắc phục lỗi thường gặp
+## 11. Khắc phục lỗi thường gặp
 
 | Triệu chứng | Nguyên nhân | Cách xử lý |
 | :--- | :--- | :--- |
 | `/api/health` trả về `d1: false` hoặc `kv: false` | Chưa gắn binding trên Cloudflare Pages | Kiểm tra **Settings → Bindings**, đặt đúng tên `DB`, `PAGE_CACHE`, `MEDIA_BUCKET` rồi **Retry deployment**. |
 | `PUT /api/d1/site` trả lỗi 500 `no such table: sites` | Chưa chạy schema trên D1 remote | Chạy `npx wrangler d1 execute cffse-d1 --remote --file=schema.sql`. |
+| `PUT /api/d1/site` trả lỗi 401 | Chưa đăng nhập hoặc cookie `cffse_paseto` hết hạn | Đăng nhập lại tại `/login` rồi lưu hoặc xuất bản. |
 | `/edge/index` trả về 404 | KV cache chưa được warm | Mở studio và bấm **Publish** hoặc vào tab **Data → KV cache → Rebuild cache**. |
 | Build lỗi trên Cloudflare Pages | Node version cũ | Vào **Settings → Environment variables**, thêm `NODE_VERSION = 22`. |
 | Thay đổi `wrangler.toml` không áp dụng | Đã cấu hình binding trên Dashboard | Dashboard ưu tiên hoặc cần redeploy sau khi cập nhật file/binding. |
+

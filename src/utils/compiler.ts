@@ -397,7 +397,7 @@ export function compilePageHtml(
   const footerLinks = footer.links
     .map(
       (item) =>
-        `<a href="${safeUrl(item.slug)}" style="color:#52525b;text-decoration:none;font-size:13px;">${escapeHtml(item.label)}</a>`,
+        `<a href="${safeUrl(item.slug)}" style="color:${theme.mutedColor};text-decoration:none;font-size:12px;white-space:nowrap;">${escapeHtml(item.label)}</a>`,
     )
     .join('');
 
@@ -446,14 +446,18 @@ export function compilePageHtml(
   <main>
     ${bodyHtml}
   </main>
-  <footer style="border-top:1px solid #e4e4e7;background:${theme.surfaceColor};padding:36px 24px;">
-    <div style="max-width:${maxW};margin:0 auto;display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between;">
-      <div>
-        <div style="font-weight:600;font-size:14px;margin-bottom:4px;">${escapeHtml(header.siteTitle)}</div>
-        <div class="rich-content" style="font-size:13px;color:${theme.mutedColor};">${renderContentHtml(footer.brandNote)}</div>
+  <footer style="border-top:1px solid #e4e4e7;background:${theme.surfaceColor};padding:40px 24px;overflow:hidden;">
+    <div style="max-width:${maxW};margin:0 auto;">
+      <div style="display:flex;flex-wrap:wrap;gap:24px 40px;align-items:flex-start;justify-content:space-between;">
+        <div style="flex:1 1 280px;max-width:448px;min-width:0;overflow-wrap:anywhere;">
+          <div style="font-weight:600;font-size:14px;margin-bottom:6px;">${escapeHtml(header.siteTitle)}</div>
+          <div class="rich-content" style="font-size:12px;line-height:1.6;color:${theme.mutedColor};">${renderContentHtml(footer.brandNote)}</div>
+        </div>
+        <nav aria-label="Footer navigation" style="display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;min-width:0;">${footerLinks}</nav>
       </div>
-      <div style="display:flex;gap:20px;">${footerLinks}</div>
-      <div style="font-size:12px;color:${theme.mutedColor};">${escapeHtml(footer.copyright)}</div>
+      <div style="margin-top:28px;padding-top:20px;border-top:1px solid #e4e4e7;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between;font-size:12px;color:${theme.mutedColor};">
+        <span style="min-width:0;overflow-wrap:anywhere;">${escapeHtml(footer.copyright)}</span>
+      </div>
     </div>
   </footer>
   <script>${MENU_RUNTIME_JS}</script>

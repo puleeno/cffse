@@ -53,12 +53,57 @@ Authoring Studio (React + Vite)
 
 ## Key Features
 
-- **3-Pane Visual Block Editor**: Browse blocks, manage page routes, inspect global template parts, switch between Desktop / Tablet / Mobile canvas widths, reorder, duplicate, delete, undo, and redo.
-- **Global Design System**: Configure accent color, neutral surface tone, heading/body fonts, border radius, and container width across all pages at once.
-- **R2 Media Library**: Search assets, upload local images with automatic dimension and byte-size extraction, edit alt text, copy R2 object keys, and pick assets directly inside image blocks.
-- **D1 & KV Inspector**: Browse real table rows (`pages`, `media`, `deployments`), review `schema.sql`, inspect serialized KV payloads, and trigger targeted key purge or full cache rebuilds.
-- **Deploy, Rollback & Export**: Publish versioned snapshots, restore any prior version in one click, download standalone HTML files (`index.html`, `<slug>.html`), export full JSON state, and copy the auto-generated `wrangler.toml`.
-- **Built-in SEO & GitHub Pages Docs**: Ready-to-publish marketing and documentation site under `/docs` with OpenGraph/Twitter cards, JSON-LD structured data (`SoftwareApplication`, `TechArticle`, `FAQPage`), `sitemap.xml`, `robots.txt`, and an automated GitHub Actions deployment workflow.
+- **3-Pane Visual Block Editor (4 Breakpoints)**: Elementor-style `Content` | `Style` | `Advanced` inspector with linked/unlinked **Mobile, Tablet, Desktop, and Ultrawide** controls, plus a built-in **Visual / Markdown / HTML WYSIWYG** editor.
+- **Master Slider Studio**: 6 presets (`Hero Showcase`, `Multi Carousel`, `Peek / Center`, `Editorial Split`, `Card Strip`, `Parallax Band`), scroll/mouse parallax, Ken Burns motion, thumbnails, swipe/keyboard nav, and zero-CLS / LCP-priority rendering for **100/100 Core Web Vitals**.
+- **Menu Builder (Mega Menu & 3-Level Flyout)**: Build `mega` menus with promo cards, 3-level nested `flyout` submenus, `grid` and rich card `dropdown` menus, and a dedicated CWV-friendly mobile accordion drawer.
+- **Frontend-First + PASETO v4.local & bcrypt Auth**: Visitors see the real public frontend with zero editor chrome. Unconfigured instances boot into a full-screen **`/setup`** screen (site info + first admin account). Dedicated **`/login`** route authenticates with **`bcrypt` (cost 12)** and encrypted **`PASETO v4.local`** (`XChaCha20` + `BLAKE2b-256`) `HttpOnly` cookies.
+- **R2 Media Library**: Search assets, upload images with automatic dimensions/size extraction, edit alt text, copy R2 object keys, and assign media directly to blocks and sliders.
+- **D1, KV & Deploy Snapshots**: Inspect D1 SQL tables (`pages`, `media`, `deployments`), review deterministic KV keys (`page:html:<slug>`, `page:json:<slug>`), publish immutable snapshots with one-click rollback, export standalone HTML, and generate `wrangler.toml`.
+- **Built-in SEO & GitHub Pages Docs**: Ready-to-publish marketing & documentation site under `/docs` with OpenGraph/Twitter cards, JSON-LD structured data, `sitemap.xml`, `robots.txt`, and automated GitHub Actions deployment.
+
+---
+
+## Feature Screenshots
+
+### Public Frontend & Mega Navigation
+
+| Public Homepage (`cffse`) | Mega Menu with Promo Card |
+| :---: | :---: |
+| ![Public homepage hero](docs/screenshots/home-hero.jpg) | ![Mega menu with icons, badges, and promo card](docs/screenshots/mega-menu.jpg) |
+
+| 3-Level Flyout Submenu | Mobile Accordion Drawer (`390px`) |
+| :---: | :---: |
+| ![Three-level nested flyout submenu](docs/screenshots/flyout-menu.jpg) | <img src="docs/screenshots/mobile-drawer.jpg" alt="Mobile navigation drawer" width="240" /> |
+
+### Master Slider Studio
+
+| Peek / Center Preset | Parallax Banner & Thumbnails |
+| :---: | :---: |
+| ![Master Slider peek center preset](docs/screenshots/master-slider-peek.jpg) | ![Master Slider parallax banner preset](docs/screenshots/slider-parallax.jpg) |
+
+| Multi-Column Carousel (`/sliders`) | Master Slider Inspector |
+| :---: | :---: |
+| ![Master Slider multi-column carousel](docs/screenshots/slider-lab-carousel.jpg) | ![Master Slider builder inspector](docs/screenshots/slider-builder.jpg) |
+
+### Visual Editor, Menu Builder, Media, Data & Deploy
+
+| 3-Pane Editor + WYSIWYG Markdown/HTML | Menu Builder Inspector |
+| :---: | :---: |
+| ![Visual Block Editor with Markdown and HTML editor](docs/screenshots/editor-studio.jpg) | ![Menu Builder inspector](docs/screenshots/menu-builder.jpg) |
+
+| R2 Media Library | D1 & KV Data Inspector |
+| :---: | :---: |
+| ![R2 Media Library](docs/screenshots/media-library.jpg) | ![D1 tables and KV cache inspector](docs/screenshots/data-inspector.jpg) |
+
+| Deploy & Snapshot Rollback |
+| :---: |
+| ![Deploy and snapshot rollback panel](docs/screenshots/deploy-panel.jpg) |
+
+### First-Run Setup & PASETO v4 Authentication
+
+| First-Run Setup (`/setup`) | Standalone Sign In (`/login`) |
+| :---: | :---: |
+| ![First-run setup screen for site info and admin account](docs/screenshots/setup-page.jpg) | ![Standalone login page protected by PASETO v4 and bcrypt](docs/screenshots/login-page.jpg) |
 
 ---
 
