@@ -1,5 +1,5 @@
 import type { PagesContext } from '../_types';
-import { getSessionUser } from './auth/_shared';
+import { getSessionUser, isSameOriginRequest } from './auth/_shared';
 
 export async function onRequestGet({ env }: PagesContext): Promise<Response> {
   if (!env.PAGE_CACHE) {
@@ -24,6 +24,9 @@ export async function onRequestGet({ env }: PagesContext): Promise<Response> {
 }
 
 export async function onRequestDelete({ request, env }: PagesContext): Promise<Response> {
+  if (!isSameOriginRequest(request)) {
+    return Response.json({ error: 'Cross-origin request denied.' }, { status: 403 });
+  }
   if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD) {
     return Response.json({ error: 'Authentication not configured' }, { status: 403 });
   }

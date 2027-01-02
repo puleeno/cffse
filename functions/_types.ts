@@ -42,6 +42,7 @@ export interface Env {
   SITE_DOMAIN?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string;
+  PASETO_KEY?: string;
   SESSION_SECRET?: string;
 }
 

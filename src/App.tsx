@@ -4,10 +4,12 @@ import { DeployView } from './components/DeployView';
 import { EditorView } from './components/EditorView';
 import type { SelectionTarget } from './components/InspectorPanel';
 import { LiveSiteView } from './components/LiveSiteView';
-import { LoginModal, type AuthUser } from './components/LoginModal';
+import { LoginPage } from './components/LoginPage';
 import { MediaView } from './components/MediaView';
 import { PreviewModal } from './components/PreviewModal';
 import { SeoView } from './components/SeoView';
+import { SetupPage } from './components/SetupPage';
+import type { AuthUser, SiteBootstrapMeta } from './types/auth';
 import {
   createDefaultBlock,
   createDefaultSiteData,
@@ -28,9 +30,15 @@ import type {
 } from './types/site';
 import { buildKvEntries } from './utils/compiler';
 
-const STORAGE_KEY = 'cffse_studio_state_v1';
+const STORAGE_KEY = 'cffse_studio_state_v2';
 const MAX_HISTORY = 40;
-const AUTH_PATHS = new Set(['/login', '/admin', '/editor']);
+type RouteMode = 'site' | 'setup' | 'login' | 'editor';
+
+function getSafeNextPath(): string | null {
+  const raw = new URLSearchParams(window.location.search).get('next');
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null;
+  return raw;
+}
 
 function extractSnapshot(site: SiteData): SiteSnapshot {
   return {
@@ -68,7 +76,7 @@ function resolvePageFromPath(pages: SitePage[], pathname: string): SitePage {
 
 export function App() {
   const [site, setSite] = useState<SiteData>(loadInitialSite);
-  const [mode, setMode] = useState<'site' | 'editor'>('site');
+  const [routeMode, setRouteMode] = useState<RouteMode>('site');
   const [view, setView] = useState<ViewMode>('editor');
   const [activePageId, setActivePageId] = useState<string>(() => {
     const initial = loadInitialSite();
@@ -87,10 +95,9 @@ export function App() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [authLoading, setAuthLoading] = useState(true);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [needsSetup, setNeedsSetup] = useState(true);
-  const [loginOpen, setLoginOpen] = useState(false);
-  const pendingEditorAfterLoginRef = useRef(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
 
   const historyRef = useRef<{ past: SiteSnapshot[]; future: SiteSnapshot[] }>({
     past: [],
@@ -111,13 +118,25 @@ export function App() {
     try {
       await fetch('/api/d1/site', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'cffse',
+        },
         credentials: 'same-origin',
         body: JSON.stringify(nextSite),
       });
     } catch {
       // Backend stub unavailable; localStorage remains active
     }
+  }, []);
+
+  const navigateToLogin = useCallback((nextPath?: string) => {
+    const target = nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login';
+    if (`${window.location.pathname}${window.location.search}` !== target) {
+      window.history.pushState({}, '', target);
+    }
+    setRouteMode('login');
+    window.scrollTo({ top: 0 });
   }, []);
 
   // Check authentication status & hydrate public site from backend on initial load
@@ -132,20 +151,73 @@ export function App() {
             authenticated?: boolean;
             user?: AuthUser | null;
             needsSetup?: boolean;
+            siteMeta?: SiteBootstrapMeta | null;
           };
-          setNeedsSetup(Boolean(data.needsSetup));
-          if (data.authenticated && data.user) {
-            setAuthUser(data.user);
-            if (window.location.pathname === '/admin' || window.location.pathname === '/editor') {
-              setMode('editor');
+          if (data.siteMeta?.siteName) {
+            const meta = data.siteMeta;
+            setSite((prev) => ({
+              ...prev,
+              siteName: meta.siteName,
+              domain: meta.domain || prev.domain,
+              header: {
+                ...prev.header,
+                siteTitle: meta.siteName,
+              },
+              footer: {
+                ...prev.footer,
+                brandNote: meta.tagline || prev.footer.brandNote,
+              },
+              pages: prev.pages.map((p, idx) =>
+                idx === 0 && meta.tagline ? { ...p, description: meta.tagline } : p,
+              ),
+            }));
+          }
+          const requiresSetup = Boolean(data.needsSetup);
+          setNeedsSetup(requiresSetup);
+
+          const pathname = window.location.pathname;
+          if (requiresSetup) {
+            setAuthUser(null);
+            if (pathname !== '/setup') {
+              window.history.replaceState({}, '', '/setup');
             }
-          } else if (AUTH_PATHS.has(window.location.pathname)) {
-            pendingEditorAfterLoginRef.current = window.location.pathname !== '/login';
-            setLoginOpen(true);
+            setRouteMode('setup');
+          } else if (data.authenticated && data.user) {
+            setAuthUser(data.user);
+            if (pathname === '/admin' || pathname === '/editor') {
+              setRouteMode('editor');
+            } else if (pathname === '/login' || pathname === '/setup') {
+              const nextPath = getSafeNextPath();
+              if (nextPath === '/editor' || nextPath === '/admin') {
+                window.history.replaceState({}, '', '/editor');
+                setRouteMode('editor');
+              } else {
+                const target = nextPath || '/';
+                window.history.replaceState({}, '', target);
+                setRouteMode('site');
+              }
+            } else {
+              setRouteMode('site');
+            }
+          } else {
+            setAuthUser(null);
+            if (pathname === '/admin' || pathname === '/editor') {
+              window.history.replaceState({}, '', '/login?next=/editor');
+              setRouteMode('login');
+            } else if (pathname === '/login') {
+              setRouteMode('login');
+            } else if (pathname === '/setup') {
+              window.history.replaceState({}, '', '/login');
+              setRouteMode('login');
+            } else {
+              setRouteMode('site');
+            }
           }
         }
       } catch {
         // Ignore offline auth status check error
+      } finally {
+        if (active) setAuthLoading(false);
       }
 
       try {
@@ -174,7 +246,7 @@ export function App() {
     };
   }, []);
 
-  // Mirror state to localStorage when edits occur while signed in
+  // Mirror state to localStorage when edits occur
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(site));
@@ -186,46 +258,69 @@ export function App() {
   // Browser back/forward navigation
   useEffect(() => {
     const onPopState = () => {
+      if (needsSetup) {
+        if (window.location.pathname !== '/setup') {
+          window.history.replaceState({}, '', '/setup');
+        }
+        setRouteMode('setup');
+        return;
+      }
+
       const path = window.location.pathname;
       if (path === '/admin' || path === '/editor') {
         if (authUser) {
-          setMode('editor');
+          setRouteMode('editor');
         } else {
-          pendingEditorAfterLoginRef.current = true;
-          setMode('site');
-          setLoginOpen(true);
+          window.history.replaceState({}, '', '/login?next=/editor');
+          setRouteMode('login');
         }
         return;
       }
       if (path === '/login') {
-        setMode('site');
-        if (!authUser) setLoginOpen(true);
+        if (authUser) {
+          window.history.replaceState({}, '', '/');
+          setRouteMode('site');
+        } else {
+          setRouteMode('login');
+        }
         return;
       }
-      setMode('site');
+      if (path === '/setup') {
+        window.history.replaceState({}, '', authUser ? '/' : '/login');
+        setRouteMode(authUser ? 'site' : 'login');
+        return;
+      }
+      setRouteMode('site');
       const matched = resolvePageFromPath(site.pages, path);
       if (matched) setActivePageId(matched.id);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [authUser, site.pages]);
+  }, [authUser, needsSetup, site.pages]);
 
-  // Optional shortcut: Ctrl/Cmd + Shift + E to toggle editor (or open sign-in)
+  // Optional shortcut: Ctrl/Cmd + Shift + E to toggle editor (or navigate to /login)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
         e.preventDefault();
+        if (needsSetup) {
+          setRouteMode('setup');
+          return;
+        }
         if (authUser) {
-          setMode((prev) => (prev === 'site' ? 'editor' : 'site'));
+          setRouteMode((prev) => {
+            const next = prev === 'editor' ? 'site' : 'editor';
+            window.history.pushState({}, '', next === 'editor' ? '/editor' : '/');
+            return next;
+          });
         } else {
-          pendingEditorAfterLoginRef.current = true;
-          setLoginOpen(true);
+          navigateToLogin('/editor');
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [authUser]);
+  }, [authUser, needsSetup, navigateToLogin]);
 
   const commitChange = useCallback((updater: (prev: SiteData) => SiteData) => {
     setSite((prev) => {
@@ -290,54 +385,93 @@ export function App() {
 
   const handleEnterEditor = () => {
     if (!authUser) {
-      pendingEditorAfterLoginRef.current = true;
-      setLoginOpen(true);
+      navigateToLogin('/editor');
       return;
     }
     const firstBlock = activePage.blocks[0];
     setSelection(firstBlock ? { kind: 'block', id: firstBlock.id } : { kind: 'page' });
     setView('editor');
-    setMode('editor');
+    if (window.location.pathname !== '/editor') {
+      window.history.pushState({}, '', '/editor');
+    }
+    setRouteMode('editor');
   };
 
   const handleViewSite = () => {
-    setMode('site');
+    setRouteMode('site');
     if (window.location.pathname !== activePage.slug) {
       window.history.pushState({}, '', activePage.slug);
     }
     window.scrollTo({ top: 0 });
   };
 
+  const handleSetupSuccess = (user: AuthUser, siteMeta: SiteBootstrapMeta) => {
+    setAuthUser(user);
+    setNeedsSetup(false);
+    const updatedSite: SiteData = {
+      ...site,
+      siteName: siteMeta.siteName,
+      domain: siteMeta.domain || site.domain,
+      header: {
+        ...site.header,
+        siteTitle: siteMeta.siteName,
+      },
+      footer: {
+        ...site.footer,
+        brandNote: siteMeta.tagline || site.footer.brandNote,
+      },
+      pages: site.pages.map((p, idx) =>
+        idx === 0 && siteMeta.tagline ? { ...p, description: siteMeta.tagline } : p,
+      ),
+    };
+    setSite(updatedSite);
+    void syncServer(updatedSite);
+    const firstBlock = updatedSite.pages[0]?.blocks[0];
+    setActivePageId(updatedSite.pages[0]?.id ?? activePage.id);
+    setSelection(firstBlock ? { kind: 'block', id: firstBlock.id } : { kind: 'page' });
+    setView('editor');
+    window.history.replaceState({}, '', '/editor');
+    setRouteMode('editor');
+    showNotice(`Đã thiết lập ${siteMeta.siteName} (${user.email})`);
+  };
+
   const handleLoginSuccess = (user: AuthUser) => {
     setAuthUser(user);
     setNeedsSetup(false);
-    setLoginOpen(false);
     void syncServer(site);
-    if (pendingEditorAfterLoginRef.current) {
-      pendingEditorAfterLoginRef.current = false;
+    const nextPath = getSafeNextPath();
+    if (nextPath === '/editor' || nextPath === '/admin') {
       const firstBlock = activePage.blocks[0];
       setSelection(firstBlock ? { kind: 'block', id: firstBlock.id } : { kind: 'page' });
       setView('editor');
-      setMode('editor');
-    } else if (window.location.pathname === '/login') {
-      window.history.replaceState({}, '', activePage.slug);
+      window.history.replaceState({}, '', '/editor');
+      setRouteMode('editor');
+    } else {
+      const target = nextPath || activePage.slug;
+      window.history.replaceState({}, '', target);
+      const matched = resolvePageFromPath(site.pages, target);
+      if (matched) setActivePageId(matched.id);
+      setRouteMode('site');
     }
-    showNotice(`Signed in as ${user.email}`);
+    showNotice(`Đã đăng nhập: ${user.email}`);
   };
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'cffse' },
+        credentials: 'same-origin',
+      });
     } catch {
       // Clear local session state regardless
     }
     setAuthUser(null);
-    setMode('site');
     setPreviewOpen(false);
-    if (AUTH_PATHS.has(window.location.pathname)) {
-      window.history.replaceState({}, '', activePage.slug);
-    }
-    showNotice('Signed out');
+    setRouteMode('site');
+    window.history.replaceState({}, '', '/');
+    setActivePageId(site.pages[0]?.id ?? activePageId);
+    showNotice('Đã đăng xuất');
   };
 
   const handleSave = async () => {
@@ -588,6 +722,7 @@ export function App() {
     try {
       await fetch(key ? `/api/kv?key=${encodeURIComponent(key)}` : '/api/kv', {
         method: 'DELETE',
+        headers: { 'X-Requested-With': 'cffse' },
         credentials: 'same-origin',
       });
     } catch {
@@ -628,8 +763,48 @@ export function App() {
     { id: 'seo', label: 'SEO' },
   ];
 
+  // Initial auth check gate (prevents frontend flash before redirecting to /setup)
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-zinc-50 text-zinc-500">
+        <div className="flex items-center gap-3 text-sm font-medium">
+          <span className="w-4 h-4 rounded-full border-2 border-zinc-300 border-t-orange-700 animate-spin" />
+          <span>Đang kiểm tra trạng thái hệ thống...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // First-run setup screen when no real admin account exists yet
+  if (needsSetup || routeMode === 'setup') {
+    return (
+      <SetupPage
+        initialSiteName={site.siteName}
+        initialDomain={site.domain}
+        initialTagline={site.footer.brandNote || site.pages[0]?.description || ''}
+        onSuccess={handleSetupSuccess}
+      />
+    );
+  }
+
+  // Standalone /login route
+  if (routeMode === 'login' && !authUser) {
+    return (
+      <LoginPage
+        siteName={site.siteName}
+        onSuccess={handleLoginSuccess}
+        onBackToSite={handleViewSite}
+        onNeedsSetup={() => {
+          setNeedsSetup(true);
+          window.history.replaceState({}, '', '/setup');
+          setRouteMode('setup');
+        }}
+      />
+    );
+  }
+
   // Default public frontend view (no editor UI until authenticated and Edit clicked)
-  if (mode === 'site' || !authUser) {
+  if (routeMode === 'site' || !authUser) {
     return (
       <>
         <LiveSiteView
@@ -637,27 +812,10 @@ export function App() {
           page={activePage}
           user={authUser}
           onNavigate={handleSiteNavigate}
-          onOpenLogin={() => {
-            pendingEditorAfterLoginRef.current = false;
-            setLoginOpen(true);
-          }}
+          onOpenLogin={() => navigateToLogin()}
           onEnterEditor={handleEnterEditor}
           onLogout={() => void handleLogout()}
         />
-
-        {loginOpen && (
-          <LoginModal
-            needsSetup={needsSetup}
-            onSuccess={handleLoginSuccess}
-            onClose={() => {
-              pendingEditorAfterLoginRef.current = false;
-              setLoginOpen(false);
-              if (AUTH_PATHS.has(window.location.pathname)) {
-                window.history.replaceState({}, '', activePage.slug);
-              }
-            }}
-          />
-        )}
 
         {notice && (
           <div

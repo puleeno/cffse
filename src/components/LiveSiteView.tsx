@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { LogOut, Pencil } from 'lucide-react';
 import type { Breakpoint, SiteData, SitePage } from '../types/site';
 import { BlockRenderer } from './BlockRenderer';
-import type { AuthUser } from './LoginModal';
+import type { AuthUser } from '../types/auth';
 import { SiteFooterPreview, SiteHeaderPreview } from './SiteChrome';
 
 interface LiveSiteViewProps {

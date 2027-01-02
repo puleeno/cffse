@@ -61,6 +61,7 @@ export interface OverlayStyle {
 
 export type BlockType =
   | 'hero'
+  | 'slider'
   | 'editorial_split'
   | 'feature_grid'
   | 'rich_text'
@@ -68,6 +69,105 @@ export type BlockType =
   | 'quote'
   | 'cta'
   | 'spacer';
+
+export type SliderPreset =
+  | 'hero_showcase'
+  | 'carousel'
+  | 'peek_center'
+  | 'editorial_split'
+  | 'card_strip'
+  | 'parallax_banner';
+
+export type SliderTransition = 'slide' | 'fade' | 'scale' | 'cube' | 'clip' | 'stack';
+export type SlideAnimation = 'none' | 'fade-up' | 'fade-down' | 'fade-left' | 'fade-right' | 'zoom-in';
+export type SliderArrowStyle = 'none' | 'minimal' | 'circle' | 'square' | 'glass';
+export type SliderArrowPosition = 'edges' | 'inside' | 'bottom-right' | 'bottom-left';
+export type SliderDotsStyle = 'none' | 'dots' | 'lines' | 'numbers' | 'bars';
+export type SliderDotsPosition = 'bottom-center' | 'bottom-left' | 'bottom-right' | 'outside';
+export type SliderAspectRatio = 'custom' | '16/9' | '21/9' | '4/3' | '3/2' | '1/1';
+export type SliderEasing =
+  | 'ease-out'
+  | 'cubic-bezier(0.22, 1, 0.36, 1)'
+  | 'cubic-bezier(0.65, 0, 0.35, 1)'
+  | 'linear';
+
+export interface SliderItem {
+  id: string;
+  badge?: string;
+  kicker: string;
+  heading: string;
+  body: string;
+  primaryLabel: string;
+  primaryHref: string;
+  secondaryLabel: string;
+  secondaryHref: string;
+  imageUrl: string;
+  imageAlt: string;
+  thumbnailUrl?: string;
+  backgroundColor: string;
+  gradientEnabled: boolean;
+  gradientFrom: string;
+  gradientTo: string;
+  gradientAngle: number;
+  overlayColor: string;
+  overlayOpacity: number;
+  headingColor: string;
+  textColor: string;
+  accentColor: string;
+  buttonStyle: 'solid' | 'outline' | 'ghost';
+  contentAlign: BlockAlign;
+  verticalAlign: VerticalAlignToken;
+  imageFit: 'cover' | 'contain';
+  imagePosition: 'center' | 'top' | 'bottom';
+  parallaxSpeed: number;
+  animation?: SlideAnimation;
+}
+
+export interface SliderProps {
+  ariaLabel: string;
+  preset: SliderPreset;
+  transition: SliderTransition;
+  durationMs: number;
+  easing: SliderEasing;
+  slidesPerView: ResponsiveValue<number>;
+  slidesPerGroup: number;
+  peekPx: ResponsiveValue<number>;
+  gapPx: ResponsiveValue<number>;
+  heightPx: ResponsiveValue<number>;
+  aspectRatio: SliderAspectRatio;
+  centerMode: boolean;
+  loop: boolean;
+  autoplay: boolean;
+  autoplayDelayMs: number;
+  pauseOnHover: boolean;
+  dragSwipe: boolean;
+  keyboardNav: boolean;
+  wheelNav: boolean;
+  parallaxEnabled: boolean;
+  parallaxIntensity: number;
+  mouseParallax: boolean;
+  kenBurns: boolean;
+  contentAnimation: SlideAnimation;
+  contentAnimationDurationMs: number;
+  contentAnimationStaggerMs: number;
+  arrowStyle: SliderArrowStyle;
+  arrowPosition: SliderArrowPosition;
+  dotsStyle: SliderDotsStyle;
+  dotsPosition: SliderDotsPosition;
+  showProgressBar: boolean;
+  showThumbnails: boolean;
+  thumbnailPosition: 'bottom' | 'overlay';
+  showSlideCounter: boolean;
+  slideRadius: ResponsiveValue<number>;
+  slideShadow: BoxShadowToken;
+  contentMaxWidth: number;
+  contentPadding: ResponsiveValue<number>;
+  contentBackdropBlur: boolean;
+  lazyLoad: boolean;
+  gpuAccelerated: boolean;
+  usePrimaryHeading: boolean;
+  slides: SliderItem[];
+}
 
 export interface SiteTheme {
   accentColor: string;
@@ -82,10 +182,102 @@ export interface SiteTheme {
   headingScale?: ResponsiveValue<HeadingScaleToken>;
 }
 
+export type MenuPreset =
+  | 'classic'
+  | 'centered'
+  | 'split'
+  | 'floating_pill'
+  | 'glass'
+  | 'dark_bar';
+
+export type SubmenuLayout = 'none' | 'dropdown' | 'flyout' | 'mega' | 'grid';
+export type SubmenuItemType = 'link' | 'heading' | 'divider' | 'card' | 'cta';
+export type MenuIconKey =
+  | 'none'
+  | 'layers'
+  | 'zap'
+  | 'globe'
+  | 'database'
+  | 'image'
+  | 'code'
+  | 'shield'
+  | 'book'
+  | 'sparkles'
+  | 'rocket'
+  | 'compass'
+  | 'mail';
+
+export interface NavSubItem {
+  id: string;
+  type: SubmenuItemType;
+  label: string;
+  slug: string;
+  description?: string;
+  badge?: string;
+  icon?: MenuIconKey;
+  imageUrl?: string;
+  target?: '_self' | '_blank';
+  children?: NavSubItem[];
+}
+
+export interface NavSubmenuPromo {
+  enabled: boolean;
+  title: string;
+  body: string;
+  imageUrl?: string;
+  ctaLabel: string;
+  ctaSlug: string;
+}
+
 export interface NavItem {
   id: string;
   label: string;
   slug: string;
+  badge?: string;
+  icon?: MenuIconKey;
+  description?: string;
+  target?: '_self' | '_blank';
+  submenuLayout?: SubmenuLayout;
+  submenuColumns?: 1 | 2 | 3 | 4;
+  submenuWidth?: 'auto' | 'md' | 'lg' | 'full';
+  submenuTrigger?: 'hover' | 'click';
+  submenuPromo?: NavSubmenuPromo;
+  children?: NavSubItem[];
+}
+
+export interface HeaderStyleConfig {
+  preset: MenuPreset;
+  heightPx: number;
+  navAlign: 'left' | 'center' | 'right';
+  itemGapPx: number;
+  itemRadiusPx: number;
+  hoverStyle: 'color' | 'underline' | 'pill' | 'border';
+  submenuShadow: BoxShadowToken;
+  submenuRadiusPx: number;
+  backgroundColor?: string;
+  textColor?: string;
+  mutedColor?: string;
+  accentColor?: string;
+  borderColor?: string;
+  glassBlur: boolean;
+  showBorderBottom: boolean;
+}
+
+export interface HeaderMobileConfig {
+  breakpoint: 'mobile' | 'tablet';
+  drawerStyle: 'slide-right' | 'slide-left' | 'fullscreen' | 'dropdown';
+  hamburgerStyle: 'lines' | 'minimal' | 'label';
+  hamburgerLabel: string;
+  showLogoInDrawer: boolean;
+  showCtaInDrawer: boolean;
+  showCtaInTopBar: boolean;
+  showDescriptions: boolean;
+  showBadges: boolean;
+  accordionSubmenus: boolean;
+  lazyLoadImages: boolean;
+  backdropBlur: boolean;
+  drawerBackgroundColor?: string;
+  drawerTextColor?: string;
 }
 
 export interface HeaderPart {
@@ -94,6 +286,8 @@ export interface HeaderPart {
   ctaLabel: string;
   ctaSlug: string;
   sticky: boolean;
+  styleConfig?: HeaderStyleConfig;
+  mobileConfig?: HeaderMobileConfig;
 }
 
 export interface FooterPart {
@@ -208,6 +402,7 @@ export interface SpacerProps {
 
 export type BlockPropsMap = {
   hero: HeroProps;
+  slider: SliderProps;
   editorial_split: EditorialSplitProps;
   feature_grid: FeatureGridProps;
   rich_text: RichTextProps;

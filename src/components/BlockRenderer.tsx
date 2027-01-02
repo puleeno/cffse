@@ -16,11 +16,13 @@ import type {
   RichTextProps,
   SiteBlock,
   SiteTheme,
+  SliderProps,
   SpacerProps,
   TypographyStyle,
 } from '../types/site';
 import { resolveResponsive } from '../utils/responsive';
 import { renderContentHtml } from '../utils/richText';
+import { SliderBlock } from './SliderBlock';
 
 interface BlockRendererProps {
   block: SiteBlock;
@@ -354,6 +356,16 @@ export function BlockRenderer({
             </div>
           );
         })()}
+
+        {block.type === 'slider' && (
+          <SliderBlock
+            props={block.props as SliderProps}
+            theme={theme}
+            viewport={viewport}
+            isEditor={isEditor}
+            onNavigate={onNavigate}
+          />
+        )}
 
         {block.type === 'editorial_split' && (() => {
           const p = block.props as EditorialSplitProps;

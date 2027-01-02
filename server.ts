@@ -1,8 +1,16 @@
 import express from 'express';
+import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  encodePaserkV4FromBytes,
+  isPaserkV4Local,
+  pasetoV4,
+  type LocalV4Key,
+  type PaserkV4Local,
+} from './functions/api/auth/_pasetoV4';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,34 +42,140 @@ interface StoredSiteRecord {
   footer: unknown;
 }
 
+interface SiteBootstrapMeta {
+  siteName: string;
+  domain: string;
+  tagline: string;
+}
+
 interface AdminAccount {
   email: string;
-  salt: string;
-  hash: string;
+  passwordHash: string;
+  createdAt: string;
+  pasetoKey?: PaserkV4Local;
+  site?: SiteBootstrapMeta;
 }
 
-const SESSION_COOKIE = 'cffse_session';
+const BCRYPT_ROUNDS = 12;
+const BCRYPT_PREFIX_RE = /^\$2[aby]\$/;
+const MIN_PASSWORD_LEN = 8;
+const SESSION_COOKIE = 'cffse_paseto';
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 days
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const DATA_DIR = path.resolve(__dirname, '.data');
+const ADMIN_FILE = path.join(DATA_DIR, 'admin.json');
 
-function hashPassword(password: string, salt = crypto.randomBytes(16).toString('hex')): { salt: string; hash: string } {
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return { salt, hash };
+function isBcryptHash(value: string): boolean {
+  return BCRYPT_PREFIX_RE.test(value);
 }
 
-function verifyPassword(password: string, account: AdminAccount): boolean {
-  const derived = crypto.scryptSync(password, account.salt, 64);
-  const stored = Buffer.from(account.hash, 'hex');
-  if (derived.length !== stored.length) return false;
-  return crypto.timingSafeEqual(derived, stored);
+function derivePaserkFromSecret(secret: string): PaserkV4Local {
+  const digest = crypto.createHash('sha256').update(secret).digest();
+  return encodePaserkV4FromBytes(digest);
 }
 
-function signSession(email: string): string {
-  const payload = Buffer.from(
-    JSON.stringify({ email, exp: Date.now() + SESSION_MAX_AGE_SEC * 1000 }),
-  ).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
-  return `${payload}.${sig}`;
+function sanitizeSiteMeta(input: unknown): SiteBootstrapMeta | null {
+  if (!input || typeof input !== 'object') return null;
+  const raw = input as Record<string, unknown>;
+  const siteName = typeof raw.siteName === 'string' ? raw.siteName.trim() : '';
+  const domain = typeof raw.domain === 'string' ? raw.domain.trim() : '';
+  const tagline = typeof raw.tagline === 'string' ? raw.tagline.trim() : '';
+  if (!siteName) return null;
+  return {
+    siteName: siteName.slice(0, 80),
+    domain: (domain || 'cffse.pages.dev').slice(0, 120),
+    tagline: tagline.slice(0, 200),
+  };
+}
+
+function loadAdminFromDisk(): AdminAccount | null {
+  try {
+    if (!fs.existsSync(ADMIN_FILE)) return null;
+    const raw = fs.readFileSync(ADMIN_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<AdminAccount>;
+    if (
+      typeof parsed.email === 'string' &&
+      parsed.email.includes('@') &&
+      typeof parsed.passwordHash === 'string' &&
+      isBcryptHash(parsed.passwordHash)
+    ) {
+      return {
+        email: parsed.email.trim().toLowerCase(),
+        passwordHash: parsed.passwordHash,
+        createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : new Date().toISOString(),
+        pasetoKey: typeof parsed.pasetoKey === 'string' && isPaserkV4Local(parsed.pasetoKey)
+          ? parsed.pasetoKey
+          : undefined,
+        site: sanitizeSiteMeta(parsed.site) ?? undefined,
+      };
+    }
+  } catch {
+    // Ignore corrupted admin file and require fresh setup
+  }
+  return null;
+}
+
+function saveAdminToDisk(account: AdminAccount): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  const tmpFile = `${ADMIN_FILE}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(account, null, 2), { mode: 0o600 });
+  fs.renameSync(tmpFile, ADMIN_FILE);
+}
+
+let envConfigured = false;
+let adminAccount: AdminAccount | null = null;
+
+const envEmail = process.env.ADMIN_EMAIL?.trim() ?? '';
+const envPass = process.env.ADMIN_PASSWORD ?? '';
+const envHasValidPassword = isBcryptHash(envPass) || envPass.length >= MIN_PASSWORD_LEN;
+
+if (envEmail && envPass && envHasValidPassword) {
+  envConfigured = true;
+  adminAccount = {
+    email: envEmail.toLowerCase(),
+    passwordHash: isBcryptHash(envPass) ? envPass : bcrypt.hashSync(envPass, BCRYPT_ROUNDS),
+    createdAt: new Date().toISOString(),
+  };
+} else {
+  adminAccount = loadAdminFromDisk();
+}
+
+let pasetoKeyPromise: Promise<{ key: LocalV4Key; paserk: PaserkV4Local }> | null = null;
+
+async function getPasetoKey(): Promise<{ key: LocalV4Key; paserk: PaserkV4Local }> {
+  if (!pasetoKeyPromise) {
+    pasetoKeyPromise = (async () => {
+      const envKey = process.env.PASETO_KEY?.trim();
+      if (envKey) {
+        const paserk: PaserkV4Local = isPaserkV4Local(envKey) ? envKey : derivePaserkFromSecret(envKey);
+        return { key: await pasetoV4.ImportKey(paserk), paserk };
+      }
+      const envSecret = process.env.SESSION_SECRET?.trim();
+      if (envSecret) {
+        const paserk = derivePaserkFromSecret(envSecret);
+        return { key: await pasetoV4.ImportKey(paserk), paserk };
+      }
+      if (adminAccount?.pasetoKey && isPaserkV4Local(adminAccount.pasetoKey)) {
+        try {
+          return {
+            key: await pasetoV4.ImportKey(adminAccount.pasetoKey),
+            paserk: adminAccount.pasetoKey,
+          };
+        } catch {
+          // Regenerate below if stored key is invalid
+        }
+      }
+      const generated = await pasetoV4.GenerateKey({ extractable: true });
+      const paserk = await pasetoV4.ExportKey(generated);
+      return { key: generated, paserk };
+    })();
+  }
+  return pasetoKeyPromise;
+}
+
+async function signSessionToken(email: string): Promise<string> {
+  const { key } = await getPasetoKey();
+  const exp = new Date(Date.now() + SESSION_MAX_AGE_SEC * 1000).toISOString();
+  return pasetoV4.Encrypt(key, { sub: email, role: 'admin', exp });
 }
 
 function parseCookies(header: string | undefined): Record<string, string> {
@@ -77,32 +191,46 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return out;
 }
 
-function getSessionUser(req: express.Request): { email: string; role: 'admin' } | null {
+async function getSessionUser(req: express.Request): Promise<{ email: string; role: 'admin' } | null> {
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[SESSION_COOKIE];
-  if (!token) return null;
-  const dot = token.indexOf('.');
-  if (dot === -1) return null;
-  const payload = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
-  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    return null;
-  }
+  if (!token || !token.startsWith('v4.local.')) return null;
   try {
-    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
-      email?: string;
-      exp?: number;
-    };
-    if (!decoded.email || typeof decoded.exp !== 'number' || decoded.exp < Date.now()) {
+    const { key } = await getPasetoKey();
+    const { claims } = await pasetoV4.Decrypt(key, token);
+    const sub = typeof claims.sub === 'string' ? claims.sub : '';
+    const exp = typeof claims.exp === 'string' ? Date.parse(claims.exp) : NaN;
+    if (!sub || Number.isNaN(exp) || exp < Date.now()) {
       return null;
     }
-    return { email: decoded.email, role: 'admin' };
+    return { email: sub, role: 'admin' };
   } catch {
     return null;
   }
+}
+
+function isSameOriginRequest(req: express.Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  if (req.headers['x-requested-with']) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const forwardedHost = typeof req.headers['x-forwarded-host'] === 'string'
+      ? req.headers['x-forwarded-host'].split(',')[0].trim().toLowerCase()
+      : '';
+    const host = (forwardedHost || req.headers.host || '').toLowerCase();
+    return Boolean(host) && originHost === host;
+  } catch {
+    return false;
+  }
+}
+
+function requireSameOrigin(req: express.Request, res: express.Response): boolean {
+  if (!isSameOriginRequest(req)) {
+    res.status(403).json({ error: 'Cross-origin request denied.' });
+    return false;
+  }
+  return true;
 }
 
 function setSessionCookie(req: express.Request, res: express.Response, token: string, clear = false): void {
@@ -111,30 +239,26 @@ function setSessionCookie(req: express.Request, res: express.Response, token: st
     `${SESSION_COOKIE}=${clear ? '' : encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Lax',
+    isHttps ? 'SameSite=None' : 'SameSite=Lax',
     `Max-Age=${clear ? 0 : SESSION_MAX_AGE_SEC}`,
   ];
-  if (isHttps) parts.push('Secure');
+  if (isHttps) {
+    parts.push('Secure', 'Partitioned');
+  }
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function requireAuth(req: express.Request, res: express.Response): { email: string; role: 'admin' } | null {
-  const user = getSessionUser(req);
+async function requireAuth(
+  req: express.Request,
+  res: express.Response,
+): Promise<{ email: string; role: 'admin' } | null> {
+  if (!requireSameOrigin(req, res)) return null;
+  const user = await getSessionUser(req);
   if (!user) {
     res.status(401).json({ error: 'Authentication required' });
     return null;
   }
   return user;
-}
-
-let adminAccount: AdminAccount | null = null;
-if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
-  const { salt, hash } = hashPassword(process.env.ADMIN_PASSWORD);
-  adminAccount = {
-    email: process.env.ADMIN_EMAIL.trim().toLowerCase(),
-    salt,
-    hash,
-  };
 }
 
 let d1SiteState: StoredSiteRecord | null = null;
@@ -148,59 +272,97 @@ async function startServer() {
   app.use('/docs', express.static(path.resolve(__dirname, 'docs')));
 
   // Auth status
-  app.get('/api/auth/status', (req, res) => {
-    const user = getSessionUser(req);
+  app.get('/api/auth/status', async (req, res) => {
+    const user = await getSessionUser(req);
     res.json({
       authenticated: Boolean(user),
       user,
       needsSetup: adminAccount === null,
+      authScheme: 'paseto-v4-local',
+      envManaged: envConfigured,
+      siteMeta: adminAccount?.site ?? null,
     });
   });
 
-  // First-time admin setup (only allowed when no admin account exists yet)
-  app.post('/api/auth/setup', (req, res) => {
+  // First-time site & admin setup (only allowed when no real admin account exists yet)
+  app.post('/api/auth/setup', async (req, res) => {
+    if (!requireSameOrigin(req, res)) return;
     if (adminAccount !== null) {
-      res.status(409).json({ error: 'Admin account is already configured. Please sign in.' });
+      res.status(409).json({ error: 'Tài khoản quản trị đã được thiết lập. Vui lòng đăng nhập.' });
       return;
     }
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (!email || !email.includes('@')) {
-      res.status(400).json({ error: 'Please enter a valid email address.' });
+    const siteMeta = sanitizeSiteMeta({
+      siteName: req.body?.siteName,
+      domain: req.body?.domain,
+      tagline: req.body?.tagline,
+    });
+    if (!siteMeta) {
+      res.status(400).json({ error: 'Vui lòng nhập tên website.' });
       return;
     }
-    if (password.length < 6) {
-      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Vui lòng nhập địa chỉ email hợp lệ.' });
       return;
     }
-    const { salt, hash } = hashPassword(password);
-    adminAccount = { email, salt, hash };
-    setSessionCookie(req, res, signSession(email));
-    res.status(201).json({ ok: true, user: { email, role: 'admin' } });
+    if (password.length < MIN_PASSWORD_LEN) {
+      res.status(400).json({ error: `Mật khẩu phải có ít nhất ${MIN_PASSWORD_LEN} ký tự.` });
+      return;
+    }
+    if (password.length > 72) {
+      res.status(400).json({ error: 'Mật khẩu tối đa 72 ký tự.' });
+      return;
+    }
+    try {
+      const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      const { paserk } = await getPasetoKey();
+      const account: AdminAccount = {
+        email,
+        passwordHash,
+        createdAt: new Date().toISOString(),
+        pasetoKey: process.env.PASETO_KEY || process.env.SESSION_SECRET ? undefined : paserk,
+        site: siteMeta,
+      };
+      saveAdminToDisk(account);
+      adminAccount = account;
+      const token = await signSessionToken(email);
+      setSessionCookie(req, res, token);
+      res.status(201).json({ ok: true, user: { email, role: 'admin' }, site: siteMeta });
+    } catch {
+      res.status(500).json({ error: 'Không thể khởi tạo tài khoản quản trị.' });
+    }
   });
 
-  // Sign in
-  app.post('/api/auth/login', (req, res) => {
+  // Sign in (bcrypt verify + PASETO v3.local session cookie)
+  app.post('/api/auth/login', async (req, res) => {
+    if (!requireSameOrigin(req, res)) return;
     if (adminAccount === null) {
-      res.status(400).json({ error: 'No admin account configured yet.', needsSetup: true });
+      res.status(400).json({ error: 'Chưa có tài khoản quản trị. Vui lòng thiết lập trước.', needsSetup: true });
       return;
     }
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!email || !password) {
-      res.status(400).json({ error: 'Email and password are required.' });
+      res.status(400).json({ error: 'Vui lòng nhập đầy đủ email và mật khẩu.' });
       return;
     }
-    if (email !== adminAccount.email || !verifyPassword(password, adminAccount)) {
-      res.status(401).json({ error: 'Invalid email or password.' });
+    const passwordMatch = await bcrypt.compare(password, adminAccount.passwordHash);
+    const emailBuf = Buffer.from(crypto.createHash('sha256').update(email).digest());
+    const expectedBuf = Buffer.from(crypto.createHash('sha256').update(adminAccount.email).digest());
+    const emailMatch = crypto.timingSafeEqual(emailBuf, expectedBuf);
+    if (!emailMatch || !passwordMatch) {
+      res.status(401).json({ error: 'Email hoặc mật khẩu không đúng.' });
       return;
     }
-    setSessionCookie(req, res, signSession(adminAccount.email));
+    const token = await signSessionToken(adminAccount.email);
+    setSessionCookie(req, res, token);
     res.json({ ok: true, user: { email: adminAccount.email, role: 'admin' } });
   });
 
   // Sign out
   app.post('/api/auth/logout', (req, res) => {
+    if (!requireSameOrigin(req, res)) return;
     setSessionCookie(req, res, '', true);
     res.json({ ok: true });
   });
@@ -227,8 +389,8 @@ async function startServer() {
   });
 
   // D1: save site draft state (protected)
-  app.put('/api/d1/site', (req, res) => {
-    if (!requireAuth(req, res)) return;
+  app.put('/api/d1/site', async (req, res) => {
+    if (!(await requireAuth(req, res))) return;
     const body = req.body;
     if (!body || typeof body !== 'object' || !Array.isArray(body.pages)) {
       res.status(400).json({ error: 'Invalid site payload' });
@@ -289,8 +451,8 @@ async function startServer() {
   });
 
   // KV: purge all or a single key (protected)
-  app.delete('/api/kv', (req, res) => {
-    if (!requireAuth(req, res)) return;
+  app.delete('/api/kv', async (req, res) => {
+    if (!(await requireAuth(req, res))) return;
     const key = typeof req.query.key === 'string' ? req.query.key : null;
     if (key) {
       kvStore.delete(key);

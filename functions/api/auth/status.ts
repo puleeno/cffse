@@ -8,5 +8,6 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
     authenticated: Boolean(user),
     user,
     needsSetup: !configured,
+    authScheme: 'paseto-v4-local',
   });
 }

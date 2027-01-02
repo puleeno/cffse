@@ -1,37 +1,18 @@
 import type { Env } from '../../_types';
+import {
+  encodePaserkV4FromBytes,
+  isPaserkV4Local,
+  pasetoV4,
+  type LocalV4Key,
+  type PaserkV4Local,
+} from './_pasetoV4';
 
-export const SESSION_COOKIE = 'cffse_session';
+export const SESSION_COOKIE = 'cffse_paseto';
 export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7;
 
 export interface SessionUser {
   email: string;
   role: 'admin';
-}
-
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function fromBase64Url(input: string): string {
-  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((input.length + 3) % 4);
-  return atob(padded);
-}
-
-async function hmacSign(secret: string, data: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(data));
-  return toBase64Url(new Uint8Array(sig));
 }
 
 export async function timingSafeEqualStr(a: string, b: string): Promise<boolean> {
@@ -49,21 +30,23 @@ export async function timingSafeEqualStr(a: string, b: string): Promise<boolean>
   return diff === 0;
 }
 
-function getSecret(env: Env): string | null {
-  if (env.SESSION_SECRET) return env.SESSION_SECRET;
-  if (env.ADMIN_PASSWORD) return `cffse-edge:${env.ADMIN_PASSWORD}`;
-  return null;
+async function resolvePasetoKey(env: Env): Promise<LocalV4Key | null> {
+  const explicitKey = env.PASETO_KEY?.trim();
+  if (explicitKey && isPaserkV4Local(explicitKey)) {
+    return pasetoV4.ImportKey(explicitKey);
+  }
+  const secret = explicitKey || env.SESSION_SECRET?.trim() || (env.ADMIN_PASSWORD ? `cffse-edge:${env.ADMIN_PASSWORD}` : '');
+  if (!secret) return null;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  const paserk: PaserkV4Local = encodePaserkV4FromBytes(new Uint8Array(digest));
+  return pasetoV4.ImportKey(paserk);
 }
 
 export async function createSessionToken(env: Env, email: string): Promise<string | null> {
-  const secret = getSecret(env);
-  if (!secret) return null;
-  const encoder = new TextEncoder();
-  const payload = toBase64Url(
-    encoder.encode(JSON.stringify({ email, exp: Date.now() + SESSION_MAX_AGE_SEC * 1000 })),
-  );
-  const sig = await hmacSign(secret, payload);
-  return `${payload}.${sig}`;
+  const key = await resolvePasetoKey(env);
+  if (!key) return null;
+  const exp = new Date(Date.now() + SESSION_MAX_AGE_SEC * 1000).toISOString();
+  return pasetoV4.Encrypt(key, { sub: email, role: 'admin', exp });
 }
 
 function parseCookies(header: string | null): Record<string, string> {
@@ -80,25 +63,35 @@ function parseCookies(header: string | null): Record<string, string> {
 }
 
 export async function getSessionUser(request: Request, env: Env): Promise<SessionUser | null> {
-  const secret = getSecret(env);
-  if (!secret) return null;
   const cookies = parseCookies(request.headers.get('Cookie'));
   const token = cookies[SESSION_COOKIE];
-  if (!token) return null;
-  const dot = token.indexOf('.');
-  if (dot === -1) return null;
-  const payload = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
-  const expectedSig = await hmacSign(secret, payload);
-  if (!(await timingSafeEqualStr(sig, expectedSig))) return null;
+  if (!token || !token.startsWith('v4.local.')) return null;
   try {
-    const decoded = JSON.parse(fromBase64Url(payload)) as { email?: string; exp?: number };
-    if (!decoded.email || typeof decoded.exp !== 'number' || decoded.exp < Date.now()) {
+    const key = await resolvePasetoKey(env);
+    if (!key) return null;
+    const { claims } = await pasetoV4.Decrypt(key, token);
+    const sub = typeof claims.sub === 'string' ? claims.sub : '';
+    const exp = typeof claims.exp === 'string' ? Date.parse(claims.exp) : NaN;
+    if (!sub || Number.isNaN(exp) || exp < Date.now()) {
       return null;
     }
-    return { email: decoded.email, role: 'admin' };
+    return { email: sub, role: 'admin' };
   } catch {
     return null;
+  }
+}
+
+export function isSameOriginRequest(request: Request): boolean {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  if (request.headers.get('X-Requested-With')) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const forwardedHost = request.headers.get('X-Forwarded-Host')?.split(',')[0].trim().toLowerCase() || '';
+    const host = (forwardedHost || request.headers.get('Host') || new URL(request.url).host).toLowerCase();
+    return Boolean(host) && originHost === host;
+  } catch {
+    return false;
   }
 }
 
@@ -108,9 +101,11 @@ export function buildCookieHeader(request: Request, token: string, clear = false
     `${SESSION_COOKIE}=${clear ? '' : encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Lax',
+    isHttps ? 'SameSite=None' : 'SameSite=Lax',
     `Max-Age=${clear ? 0 : SESSION_MAX_AGE_SEC}`,
   ];
-  if (isHttps) parts.push('Secure');
+  if (isHttps) {
+    parts.push('Secure', 'Partitioned');
+  }
   return parts.join('; ');
 }

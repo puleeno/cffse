@@ -20,11 +20,23 @@ import type {
   SitePage,
   SiteSnapshot,
   SiteTheme,
+  SliderProps,
   SpacerProps,
   TypographyStyle,
 } from '../types/site';
 import { resolveResponsive } from './responsive';
 import { renderContentHtml } from './richText';
+import {
+  SLIDER_BASE_CSS,
+  SLIDER_RUNTIME_JS,
+  buildSliderCssVars,
+  renderSliderHtml,
+} from './sliderCompiler';
+import {
+  MENU_RUNTIME_JS,
+  buildMenuCss,
+  renderHeaderHtml,
+} from './menuCompiler';
 
 function escapeHtml(value: string): string {
   return value
@@ -242,6 +254,10 @@ function buildResponsiveCss(block: SiteBlock, theme: SiteTheme): string {
     chunks.push(media ? `${media}{${inner}}` : inner);
   }
 
+  if (block.type === 'slider') {
+    chunks.push(buildSliderCssVars(safeId, block.props as SliderProps));
+  }
+
   if (block.styles.customCss?.trim()) {
     chunks.push(`.blk-${safeId}{${block.styles.customCss.trim()}}`);
   }
@@ -301,6 +317,9 @@ function renderBlockHtml(block: SiteBlock, theme: SiteTheme): string {
         ${buttons}
         ${media}
       `);
+    }
+    case 'slider': {
+      return wrap(renderSliderHtml(block.props as SliderProps, theme));
     }
     case 'editorial_split': {
       const p = block.props as EditorialSplitProps;
@@ -375,13 +394,6 @@ export function compilePageHtml(
   const maxW = containerMaxWidth(resolveResponsive(theme.containerWidth, 'desktop'));
   const rad = radiusValue(resolveResponsive(theme.borderRadius, 'desktop'));
 
-  const navHtml = header.navItems
-    .map(
-      (item) =>
-        `<a href="${safeUrl(item.slug)}" style="color:#52525b;text-decoration:none;font-size:14px;font-weight:500;">${escapeHtml(item.label)}</a>`,
-    )
-    .join('');
-
   const footerLinks = footer.links
     .map(
       (item) =>
@@ -389,6 +401,18 @@ export function compilePageHtml(
     )
     .join('');
 
+  const hasSlider = page.blocks.some((b) => b.type === 'slider');
+  const firstSlider = page.blocks.find((b) => b.type === 'slider');
+  const lcpSlideUrl = firstSlider
+    ? ((firstSlider.props as SliderProps).slides?.[0]?.imageUrl ?? '')
+    : '';
+  const preloadTag =
+    lcpSlideUrl && (lcpSlideUrl.startsWith('https://') || lcpSlideUrl.startsWith('http://') || lcpSlideUrl.startsWith('/'))
+      ? `<link rel="preload" as="image" href="${safeUrl(lcpSlideUrl)}" fetchpriority="high" />`
+      : '';
+
+  const menuCss = buildMenuCss(header, theme, maxW);
+  const headerHtml = renderHeaderHtml(header, theme, rad);
   const responsiveCss = page.blocks.map((block) => buildResponsiveCss(block, theme)).join('\n');
   const bodyHtml = page.blocks.map((block) => renderBlockHtml(block, theme)).join('\n');
 
@@ -399,6 +423,7 @@ export function compilePageHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(page.title)} — ${escapeHtml(header.siteTitle)}</title>
   <meta name="description" content="${escapeHtml(page.description)}" />
+  ${preloadTag}
   <style>
     body { margin: 0; font-family: '${escapeHtml(theme.bodyFont)}', system-ui, sans-serif; background: ${theme.backgroundColor}; color: ${theme.textColor}; }
     * { box-sizing: border-box; }
@@ -411,17 +436,13 @@ export function compilePageHtml(
     .rich-content code { font-family: monospace; background: rgba(113,113,122,0.12); padding: 0.1em 0.35em; border-radius: 3px; }
     .rich-content pre { font-family: monospace; background: rgba(24,24,27,0.06); padding: 0.8em 1em; border-radius: 6px; overflow-x: auto; }
     .rich-content a { text-decoration: underline; }
+    ${menuCss}
+    ${hasSlider ? SLIDER_BASE_CSS : ''}
     ${responsiveCss}
   </style>
 </head>
 <body>
-  <header style="border-bottom:1px solid #e4e4e7;background:${theme.backgroundColor};${header.sticky ? 'position:sticky;top:0;z-index:10;' : ''}">
-    <div style="max-width:${maxW};margin:0 auto;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:24px;">
-      <a href="/" style="font-family:'${escapeHtml(theme.headingFont)}',sans-serif;font-weight:700;font-size:18px;color:${theme.textColor};text-decoration:none;">${escapeHtml(header.siteTitle)}</a>
-      <nav style="display:flex;gap:24px;align-items:center;">${navHtml}</nav>
-      ${header.ctaLabel ? `<a href="${safeUrl(header.ctaSlug)}" style="padding:9px 16px;background:${theme.accentColor};color:#ffffff;text-decoration:none;border-radius:${rad};font-size:13px;font-weight:600;">${escapeHtml(header.ctaLabel)}</a>` : ''}
-    </div>
-  </header>
+  ${headerHtml}
   <main>
     ${bodyHtml}
   </main>
@@ -435,6 +456,8 @@ export function compilePageHtml(
       <div style="font-size:12px;color:${theme.mutedColor};">${escapeHtml(footer.copyright)}</div>
     </div>
   </footer>
+  <script>${MENU_RUNTIME_JS}</script>
+  ${hasSlider ? `<script>${SLIDER_RUNTIME_JS}</script>` : ''}
 </body>
 </html>`;
 }

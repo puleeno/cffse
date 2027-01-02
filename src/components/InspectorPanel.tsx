@@ -33,6 +33,7 @@ import type {
   SiteBlock,
   SitePage,
   SiteTheme,
+  SliderProps,
   SpacerProps,
   VerticalAlignToken,
 } from '../types/site';
@@ -54,6 +55,8 @@ import {
 } from './InspectorControls';
 import { ResponsiveField } from './ResponsiveField';
 import { RichEditor } from './RichEditor';
+import { SliderInspector } from './SliderInspector';
+import { MenuBuilderInspector } from './MenuBuilderInspector';
 
 export type SelectionTarget =
   | { kind: 'block'; id: string }
@@ -414,114 +417,11 @@ export function InspectorPanel({
 
   if (target.kind === 'header') {
     return (
-      <div className="space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold text-zinc-900">Header part</h3>
-          <p className="text-xs text-zinc-500 mt-0.5">Shared navigation across all routes.</p>
-        </div>
-
-        <div>
-          <label className={labelCls}>Site title</label>
-          <input
-            type="text"
-            value={header.siteTitle}
-            onChange={(e) => onUpdateHeader({ ...header, siteTitle: e.target.value })}
-            className={inputCls}
-          />
-        </div>
-
-        <label className="flex items-center gap-2 text-sm text-zinc-700 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={header.sticky}
-            onChange={(e) => onUpdateHeader({ ...header, sticky: e.target.checked })}
-            className="rounded border-zinc-300 text-orange-600 focus:ring-orange-600"
-          />
-          Sticky header on scroll
-        </label>
-
-        <div className="space-y-2 pt-2 border-t border-zinc-200">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-600">Navigation links</span>
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateHeader({
-                  ...header,
-                  navItems: [...header.navItems, { id: nextId('nav'), label: 'New link', slug: '/' }],
-                })
-              }
-              className="inline-flex items-center gap-1 text-xs font-medium text-orange-700 hover:text-orange-800"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add
-            </button>
-          </div>
-          {header.navItems.map((item) => (
-            <div key={item.id} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
-              <input
-                type="text"
-                value={item.label}
-                onChange={(e) =>
-                  onUpdateHeader({
-                    ...header,
-                    navItems: header.navItems.map((n) =>
-                      n.id === item.id ? { ...n, label: e.target.value } : n,
-                    ),
-                  })
-                }
-                className={`${inputCls} px-2 py-1.5 text-xs`}
-              />
-              <input
-                type="text"
-                value={item.slug}
-                onChange={(e) =>
-                  onUpdateHeader({
-                    ...header,
-                    navItems: header.navItems.map((n) =>
-                      n.id === item.id ? { ...n, slug: e.target.value } : n,
-                    ),
-                  })
-                }
-                className={`${inputCls} px-2 py-1.5 text-xs font-mono`}
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateHeader({
-                    ...header,
-                    navItems: header.navItems.filter((n) => n.id !== item.id),
-                  })
-                }
-                aria-label="Remove navigation link"
-                className="p-1.5 text-zinc-400 hover:text-red-600 rounded"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <div className="pt-2 border-t border-zinc-200 grid grid-cols-2 gap-2">
-          <div>
-            <label className={labelCls}>Action label</label>
-            <input
-              type="text"
-              value={header.ctaLabel}
-              onChange={(e) => onUpdateHeader({ ...header, ctaLabel: e.target.value })}
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <label className={labelCls}>Action route</label>
-            <input
-              type="text"
-              value={header.ctaSlug}
-              onChange={(e) => onUpdateHeader({ ...header, ctaSlug: e.target.value })}
-              className={`${inputCls} font-mono text-xs`}
-            />
-          </div>
-        </div>
-      </div>
+      <MenuBuilderInspector
+        header={header}
+        media={media}
+        onChange={onUpdateHeader}
+      />
     );
   }
 
@@ -708,6 +608,16 @@ export function InspectorPanel({
       {/* TAB 1: CONTENT */}
       {tab === 'content' && (
         <div className="space-y-3.5 pt-1">
+          {block.type === 'slider' && (
+            <SliderInspector
+              props={block.props as SliderProps}
+              media={media}
+              viewport={viewport}
+              onViewportChange={onViewportChange}
+              onChange={(next) => updateProps<SliderProps>(next)}
+            />
+          )}
+
           {block.type === 'hero' && (() => {
             const p = block.props as HeroProps;
             return (
